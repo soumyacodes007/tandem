@@ -250,10 +250,28 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
             draft.talkBack,
         ) { draft = draft.copy(talkBack = it) }
         Toggle(
-            "Send screenshots",
-            "More accurate. Off sends only the on-screen text, which is cheaper and more private.",
-            draft.sendScreenshots,
-        ) { draft = draft.copy(sendScreenshots = it) }
+            "Fast replies",
+            "Asks the model to skip long thinking, so it answers sooner. Turn off if it makes mistakes on hard tasks.",
+            draft.fastReplies,
+        ) { draft = draft.copy(fastReplies = it) }
+        Text("Screenshots", style = MaterialTheme.typography.bodyLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((mode, title) in listOf(
+                dev.tandem.agent.ScreenshotPolicy.AUTO to "When needed",
+                dev.tandem.agent.ScreenshotPolicy.ALWAYS to "Always",
+                dev.tandem.agent.ScreenshotPolicy.NEVER to "Never",
+            )) {
+                FilterChip(selected = draft.screenshots == mode, onClick = { draft = draft.copy(screenshots = mode) }, label = { Text(title) })
+            }
+        }
+        Text(
+            when (draft.screenshots) {
+                dev.tandem.agent.ScreenshotPolicy.AUTO -> "Fastest: the on-screen text is usually enough; a screenshot goes along when it is not."
+                dev.tandem.agent.ScreenshotPolicy.ALWAYS -> "Every step sends a screenshot: slower and costs more, sometimes more accurate."
+                dev.tandem.agent.ScreenshotPolicy.NEVER -> "Only the on-screen text is sent: most private, can miss things in games and web pages."
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
         Text("Ask before risky steps", style = MaterialTheme.typography.bodyLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for ((level, title) in listOf(

@@ -18,7 +18,7 @@ import java.util.Base64
 internal object Wire {
     val json = Json { ignoreUnknownKeys = true }
 
-    fun body(endpoint: Endpoint, request: ModelRequest, stream: Boolean = true): String = buildJsonObject {
+    fun body(endpoint: Endpoint, request: ModelRequest, stream: Boolean = true, optional: Boolean = true): String = buildJsonObject {
         put("model", endpoint.model)
         put("stream", stream)
         put("max_tokens", endpoint.maxTokens)
@@ -55,6 +55,7 @@ internal object Wire {
             },
         )
         for ((key, value) in endpoint.extraBody) put(key, value)
+        if (optional) for ((key, value) in endpoint.optionalBody) put(key, value)
     }.toString()
 
     /** The text in one streamed chunk; throws if the chunk reports an error. */

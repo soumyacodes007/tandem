@@ -3,7 +3,7 @@
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="UnusedAttribute"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged|typeWindowContentChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagRequestAccessibilityButton"
     android:canPerformGestures="true"
@@ -11,6 +11,6 @@
     android:canTakeScreenshot="true"
     android:description="@string/accessibility_description"
     android:isAccessibilityTool="false"
-    android:notificationTimeout="100"
+    android:notificationTimeout="50"
     android:settingsActivity="dev.tandem.app.MainActivity"
     android:summary="@string/accessibility_summary" />

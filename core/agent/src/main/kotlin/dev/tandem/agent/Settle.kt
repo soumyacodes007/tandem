@@ -3,16 +3,28 @@ package dev.tandem.agent
 import kotlinx.coroutines.delay
 
 /**
- * Waits until two reads of the screen in a row look the same, or gives up after a few polls.
- * A screen with no app in front (between two activities) is never taken as settled.
+ * Waits until the screen stops changing and returns it (without a screenshot), so the next step
+ * does not have to read it again.
+ *
+ * Phones that report changes (the accessibility service) settle on events: done once nothing has
+ * changed for [AgentConfig.quietMs]. Otherwise two equal reads in a row count as settled. A screen
+ * with no app in front (between two activities) is never taken as settled.
  */
-suspend fun settle(phone: Phone, config: AgentConfig) {
-    delay(config.minSettleMs)
+suspend fun settle(phone: Phone, config: AgentConfig): Screen {
+    if (phone.waitForQuiet(config.quietMs, config.settleMaxMs)) {
+        val screen = phone.observe(withImage = false)
+        if (screen.app != null) return screen
+    } else {
+        delay(config.minSettleMs)
+    }
     var last = phone.observe(withImage = false)
-    repeat(config.settleMaxPolls) {
+    repeat(config.settleMaxPolls) { poll ->
         delay(config.settlePollMs)
         val current = phone.observe(withImage = false)
-        if (current.app != null && current.signature() == last.signature()) return
+        // A stable screen with no app (only system UI, or Tandem itself) is accepted after a few
+        // polls rather than waiting out the whole limit.
+        if (current.signature() == last.signature() && (current.app != null || poll >= 2)) return current
         last = current
     }
+    return last
 }

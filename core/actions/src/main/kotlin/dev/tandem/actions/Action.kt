@@ -86,6 +86,42 @@ sealed interface Action {
         override fun describe() = summary.ifBlank { "Done" }
     }
 
+    /** Ask for a screenshot with the next screen (they are only sent when needed). */
+    data object Look : Action {
+        override fun describe() = "Looking"
+    }
+
+    // Direct shortcuts: Android does these in one step, without tapping through screens.
+
+    data class Alarm(val hour: Int, val minute: Int, val label: String = "") : Action {
+        override fun describe() = "Setting an alarm for %d:%02d".format(hour, minute)
+    }
+
+    data class Timer(val seconds: Int, val label: String = "") : Action {
+        override fun describe() = "Setting a timer"
+    }
+
+    data class OpenUrl(val url: String) : Action {
+        override fun describe() = "Opening $url"
+    }
+
+    data class Navigate(val place: String) : Action {
+        override fun describe() = "Directions to $place"
+    }
+
+    data class WebSearch(val query: String) : Action {
+        override fun describe() = "Searching for $query"
+    }
+
+    data class Flashlight(val on: Boolean) : Action {
+        override fun describe() = "Flashlight " + if (on) "on" else "off"
+    }
+
+    /** Opens the dialer with [number] filled in; the call itself still needs a tap. */
+    data class Dial(val number: String) : Action {
+        override fun describe() = "Dialing $number"
+    }
+
     companion object {
         const val DEFAULT_LONG_PRESS_MS = 650
         const val DEFAULT_SWIPE_MS = 350
@@ -96,10 +132,15 @@ sealed interface Action {
 /** Actions that change nothing the user would mind, so they may run before the request is complete. */
 val Action.isHarmless: Boolean
     get() = when (this) {
-        is Action.Open, is Action.Scroll, is Action.Wait -> true
+        is Action.Open, is Action.Scroll, is Action.Wait, is Action.Look, is Action.Flashlight -> true
         is Action.Press -> key == Key.BACK || key == Key.HOME || key == Key.RECENTS
         else -> false
     }
+
+/** Shortcuts done with Android intents rather than by tapping. */
+val Action.isShortcut: Boolean
+    get() = this is Action.Alarm || this is Action.Timer || this is Action.OpenUrl || this is Action.Navigate ||
+        this is Action.WebSearch || this is Action.Flashlight || this is Action.Dial
 
 /** Actions that talk to the user rather than the phone. */
 val Action.isMessage: Boolean

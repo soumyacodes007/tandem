@@ -25,6 +25,10 @@ data class AppSettings(
     val talkBack: Boolean = false,
     /** Send screenshots with the element list (off: text only, cheaper, less accurate). */
     val sendScreenshots: Boolean = true,
+    /** ALWAYS, AUTO (only when the element list is not enough) or NEVER. */
+    val screenshots: dev.tandem.agent.ScreenshotPolicy = dev.tandem.agent.ScreenshotPolicy.AUTO,
+    /** Ask the model to keep its thinking minimal, so replies start sooner. */
+    val fastReplies: Boolean = true,
     val confirmSeconds: Int = 3,
     /** Which steps pause for a countdown first. Default: only payments (and wiping data). */
     val askLevel: dev.tandem.agent.AskLevel = dev.tandem.agent.AskLevel.PAYMENTS,
@@ -76,6 +80,7 @@ data class AppSettings(
         apiKey = apiKey.trim().ifEmpty { null },
         model = model.trim(),
         headers = provider.headers(),
+        optionalBody = if (fastReplies) provider.fastParams() else emptyMap(),
     )
 }
 
@@ -95,6 +100,8 @@ class SettingsStore(private val context: Context) {
             prefs[API_KEY] = KeyVault.encrypt(next.apiKey)
             prefs[TALK_BACK] = next.talkBack
             prefs[SCREENSHOTS] = next.sendScreenshots
+            prefs[SCREENSHOT_MODE] = next.screenshots.name
+            prefs[FAST] = next.fastReplies
             prefs[CONFIRM] = next.confirmSeconds
             prefs[ASK] = next.askLevel.name
             prefs[MAX_STEPS] = next.maxSteps
@@ -115,6 +122,8 @@ class SettingsStore(private val context: Context) {
             apiKey = KeyVault.decrypt(this[API_KEY].orEmpty()),
             talkBack = this[TALK_BACK] ?: false,
             sendScreenshots = this[SCREENSHOTS] ?: true,
+            screenshots = this[SCREENSHOT_MODE]?.let { n -> dev.tandem.agent.ScreenshotPolicy.entries.firstOrNull { it.name == n } } ?: dev.tandem.agent.ScreenshotPolicy.AUTO,
+            fastReplies = this[FAST] ?: true,
             confirmSeconds = this[CONFIRM] ?: 3,
             askLevel = this[ASK]?.let { n -> dev.tandem.agent.AskLevel.entries.firstOrNull { it.name == n } } ?: dev.tandem.agent.AskLevel.PAYMENTS,
             maxSteps = this[MAX_STEPS] ?: 30,
@@ -133,6 +142,8 @@ class SettingsStore(private val context: Context) {
         val API_KEY = stringPreferencesKey("api_key_encrypted")
         val TALK_BACK = booleanPreferencesKey("talk_back")
         val SCREENSHOTS = booleanPreferencesKey("send_screenshots")
+        val SCREENSHOT_MODE = stringPreferencesKey("screenshot_mode")
+        val FAST = booleanPreferencesKey("fast_replies")
         val CONFIRM = intPreferencesKey("confirm_seconds")
         val ASK = stringPreferencesKey("ask_level")
         val MAX_STEPS = intPreferencesKey("max_steps")

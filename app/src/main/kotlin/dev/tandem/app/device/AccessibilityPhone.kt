@@ -12,7 +12,9 @@ import dev.tandem.agent.Phone
 import dev.tandem.agent.Px
 import dev.tandem.agent.Screen
 import dev.tandem.agent.TypeResult
+import android.os.SystemClock
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -35,15 +37,41 @@ class AccessibilityPhone(
     private val screenshots = Screenshots(service)
     private val apps = AppDirectory(service)
 
+    private val shortcuts = AppShortcuts(service)
+
     override suspend fun observe(withImage: Boolean): Screen = withContext(Dispatchers.Default) {
+        if (!withImage || !allowImages()) return@withContext reader.read()
+        // The screenshot and the tree read do not depend on each other: run them together.
+        val image = async { screenshot() }
         val screen = reader.read()
-        if (!withImage || !allowImages()) return@withContext screen
-        val image = overlay.without(hide = true) {
+        screen.withImage(image.await())
+    }
+
+    override suspend fun screenshot(): ByteArray? {
+        if (!allowImages()) return null
+        return overlay.without(hide = true) {
             delay(OVERLAY_HIDE_MS)
             screenshots.capture()
         }
-        Screen(screen.width, screen.height, screen.elements, screen.app, image, screen.keyboardVisible)
     }
+
+    override suspend fun waitForQuiet(quietMs: Long, maxMs: Long): Boolean {
+        val start = SystemClock.uptimeMillis()
+        // Give the action a moment to start changing the screen.
+        delay(MIN_WAIT_MS)
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            val quietFor = now - TandemService.lastEventAt
+            if (quietFor >= quietMs) return true
+            if (now - start >= maxMs) {
+                android.util.Log.i("TandemSpeed", "screen never went quiet in $maxMs ms; last: ${TandemService.lastEvent}")
+                return true
+            }
+            delay((quietMs - quietFor).coerceIn(20, quietMs))
+        }
+    }
+
+    override suspend fun shortcut(action: dev.tandem.actions.Action): String? = withContext(Dispatchers.Main) { shortcuts.run(action) }
 
     override suspend fun tap(at: Px, element: Element?): Boolean {
         if (overlay.without(hide = false) { gestures.tap(at) }) return true
@@ -169,5 +197,8 @@ class AccessibilityPhone(
     private companion object {
         /** Long enough for the overlay to leave the next frame. */
         const val OVERLAY_HIDE_MS = 40L
+
+        /** Before checking for quiet, so the action's own changes have begun. */
+        const val MIN_WAIT_MS = 120L
     }
 }

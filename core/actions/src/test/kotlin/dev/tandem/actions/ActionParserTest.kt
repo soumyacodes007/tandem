@@ -97,6 +97,24 @@ class ActionParserTest {
     }
 
     @Test
+    fun shortcuts_and_look() {
+        assertEquals(Action.Look, action("look"))
+        assertEquals(Action.Alarm(7, 30), action("alarm 7:30"))
+        assertEquals(Action.Alarm(18, 45, "gym"), action("alarm 6:45 pm gym"))
+        assertEquals(Action.Alarm(0, 15), action("alarm 12:15 am"))
+        assertEquals(Action.Timer(300), action("timer 5m"))
+        assertEquals(Action.Timer(5400), action("timer 1h30m"))
+        assertEquals(Action.Timer(90), action("timer 90s"))
+        assertEquals(Action.OpenUrl("https://example.com"), action("url https://example.com"))
+        assertEquals(Action.Navigate("Delhi airport"), action("navigate Delhi airport"))
+        assertEquals(Action.WebSearch("weather today"), action("search_web weather today"))
+        assertEquals(Action.Flashlight(false), action("flashlight off"))
+        assertEquals(Action.Dial("+911234567890"), action("dial +91 12345 67890"))
+        assertTrue(invalid("alarm soon").contains("alarm needs a time"))
+        assertTrue(invalid("dial Mom").contains("phone number"))
+    }
+
+    @Test
     fun prose_is_invalid_with_a_reason() {
         assertTrue(invalid("I will now open the calculator").contains("unknown action"))
     }

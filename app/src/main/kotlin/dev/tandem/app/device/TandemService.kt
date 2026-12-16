@@ -31,7 +31,13 @@ class TandemService : AccessibilityService() {
         connected = true
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Tandem's own overlay redraws do not count as the screen changing.
+        if (event != null && event.packageName?.toString() != packageName) {
+            lastEventAt = android.os.SystemClock.uptimeMillis()
+            lastEvent = AccessibilityEvent.eventTypeToString(event.eventType) + " from " + event.packageName
+        }
+    }
 
     override fun onInterrupt() = Unit
 
@@ -58,5 +64,15 @@ class TandemService : AccessibilityService() {
 
         /** The running service, or null while accessibility access is off. */
         val running: StateFlow<TandemService?> = current.asStateFlow()
+
+        /** When the screen last changed (uptime ms), from accessibility events. */
+        @Volatile
+        var lastEventAt: Long = 0L
+            private set
+
+        /** The last event, for diagnosing a screen that never goes quiet. */
+        @Volatile
+        var lastEvent: String = ""
+            private set
     }
 }

@@ -61,6 +61,7 @@ fun HomeScreen(runtime: Runtime, openModel: () -> Unit, modifier: Modifier = Mod
     // Permissions can change in Settings while we are away; re-read them on return.
     var refresh by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
+        runtime.warmUp()
         refresh++
         onPauseOrDispose { }
     }

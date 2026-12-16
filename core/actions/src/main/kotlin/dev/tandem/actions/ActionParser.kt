@@ -66,6 +66,18 @@ object ActionParser {
         "say", "speak", "tell", "reply", "answer" -> Action.Say(text(rest, "say needs a message"))
         "confirm", "ask" -> Action.Confirm(text(rest, "confirm needs a description of the risky step"))
         "done", "finish", "finished", "complete", "stop" -> Action.Done(unquote(rest))
+        "look", "screenshot", "see" -> Action.Look
+        "alarm" -> alarm(rest)
+        "timer" -> Action.Timer(Shortcuts.seconds(rest) ?: throw BadLine("timer needs a duration: timer 5m, timer 90s, timer 1h30m"))
+        "url", "go_to", "browse" -> Action.OpenUrl(text(rest, "url needs an address"))
+        "navigate", "directions", "maps" -> Action.Navigate(text(rest, "navigate needs a place"))
+        "search_web", "google", "web_search" -> Action.WebSearch(text(rest, "search_web needs a query"))
+        "flashlight", "torch" -> when (unquote(rest).lowercase()) {
+            "on", "" -> Action.Flashlight(true)
+            "off" -> Action.Flashlight(false)
+            else -> throw BadLine("flashlight on or flashlight off")
+        }
+        "dial", "call" -> Action.Dial(Shortcuts.phoneNumber(rest) ?: throw BadLine("dial needs a phone number"))
         else -> null
     }
 
@@ -75,6 +87,11 @@ object ActionParser {
         val target = r.target(required = false)
         if (direction == null) direction = r.direction()
         return Action.Scroll(direction ?: Direction.DOWN, target)
+    }
+
+    private fun alarm(rest: String): Action {
+        val (time, label) = Shortcuts.time(rest) ?: throw BadLine("alarm needs a time: alarm 7:30, alarm 6:45 pm")
+        return Action.Alarm(time.first, time.second, label)
     }
 
     private fun type(rest: String): Action {

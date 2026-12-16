@@ -60,8 +60,10 @@ class LiveDriver(
                 }
             }
         }
-        if (acted) settle(phone, config)
-        val screen = phone.observe(withImage = true)
+        val settled = if (acted) settle(phone, config) else phone.observe(withImage = false)
+        val wantImage = config.screenshots == ScreenshotPolicy.ALWAYS ||
+            (config.screenshots == ScreenshotPolicy.AUTO && (settled.needsImage() || report.any { "failed" in it || "not understood" in it }))
+        val screen = if (wantImage) settled.withImage(phone.screenshot()) else settled
         val text = buildString {
             if (report.isNotEmpty()) append("Results:\n").append(report.joinToString("\n")).append("\n\n")
             if (finished != null) append("Marked done: ").append(finished).append("\n\n")

@@ -24,6 +24,7 @@ class ScreenReader(private val service: AccessibilityService) {
         private set
 
     private val labels = HashMap<String, String>()
+    private var webSeen = false
 
     fun read(): Screen {
         val (width, height) = screenSize()
@@ -44,10 +45,16 @@ class ScreenReader(private val service: AccessibilityService) {
         for (root in roots) collect(root, screenRect, elements, found, insideNamedControl = false, depth = 0)
 
         nodes = found
+        val web = webSeen
+        webSeen = false
         // No app window means Android is between two screens (or only Tandem is showing).
-        val appWindow = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && runCatching { it.root?.packageName?.toString() != service.packageName }.getOrDefault(false) }
-        val app = appWindow?.let { runCatching { it.root?.packageName?.toString() }.getOrNull() }?.let(::appLabel)
-        return Screen(width, height, elements, app, null, keyboard)
+        // A starting window during a transition has no content yet; skip windows without a root.
+        val app = windows.asSequence()
+            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+            .mapNotNull { w -> runCatching { w.root?.packageName?.toString() }.getOrNull() }
+            .firstOrNull { it != service.packageName }
+            ?.let(::appLabel)
+        return Screen(width, height, elements, app, null, keyboard, web)
     }
 
     private fun collect(
@@ -62,6 +69,7 @@ class ScreenReader(private val service: AccessibilityService) {
         val rect = Rect().also(node::getBoundsInScreen)
         if (!rect.intersect(screen) || rect.width() < 2 || rect.height() < 2) return
 
+        if (node.className?.contains("WebView") == true) webSeen = true
         val own = ownText(node)
         val control = node.isClickable || node.isLongClickable || node.isEditable || node.isScrollable || node.isCheckable
         var named = insideNamedControl

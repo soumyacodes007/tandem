@@ -60,7 +60,9 @@ understand images, and the phone must reach your computer on the same Wi-Fi.
 | **Cancel** in the countdown | skip a risky step |
 
 Instant commands (no model, no key): *go back, go home, recent apps, scroll up/down,
-open APP, show notifications, quick settings, lock the phone, stop*.
+open APP, show notifications, quick settings, lock the phone, stop*, and shortcuts that Android
+does in one step: *set an alarm for 7:30 am, set a timer for 5 minutes, turn on the flashlight,
+open youtube.com, navigate to the airport, search for …*. The model uses the same shortcuts.
 
 ### Conversation mode (realtime voice)
 
@@ -101,6 +103,9 @@ open APP                  tap #N | tap X,Y            double #N | X,Y
 hold #N | X,Y [MS]        swipe X1,Y1 X2,Y2 [MS]      scroll down|up|left|right [#N]
 type [#N] TEXT            press back|home|recents|notifications|quick_settings|enter|power_menu|lock
 wait MS                   confirm TEXT                say TEXT        done TEXT
+look (ask for a screenshot)
+alarm 7:30 am             timer 5m                    url ADDRESS     navigate PLACE
+search_web QUERY          flashlight on|off           dial NUMBER
 ```
 
 Points are on a 0–1000 grid, so the model never deals with screen sizes. Element numbers refer
@@ -113,6 +118,20 @@ and position, so a stale number never taps the wrong control.
 | [`core/agent`](core/agent) | the agent loop, local commands, risk check, prompt; phone, model and UI are interfaces (pure Kotlin) |
 | [`core/llm`](core/llm) | streaming client for OpenAI-compatible APIs, provider presets (pure Kotlin) |
 | [`app`](app) | Android: accessibility service, screen reader, gestures, overlay, voice, settings, screens |
+
+## Speed
+
+Each step shows where its time went in the activity list (settle, screen read, screenshot, the
+model's first word, first action). What keeps it quick:
+
+- **Fast replies** (on by default) asks the model to keep its thinking minimal. With Gemini 3.5
+  Flash-Lite this halved the time to the first word in testing (median 4.5 s to 2.1 s). Models
+  that do not accept it fall back automatically.
+- **Screenshots when needed** (default): the element list is usually enough; a screenshot goes
+  along when the list is thin, after a failure, or when the model writes `look`.
+- The screen counts as settled as soon as Android stops reporting changes, instead of a fixed wait.
+- The model connection is opened before the first request, rate limits (429) are waited out
+  automatically, and shortcuts replace whole sequences of taps.
 
 ## Privacy and safety
 

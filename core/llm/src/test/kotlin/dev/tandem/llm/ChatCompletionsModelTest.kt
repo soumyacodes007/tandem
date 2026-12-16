@@ -128,4 +128,33 @@ class ChatCompletionsModelTest {
         server.enqueue(sse("""data: {"choices":[{"delta":{"content":"done ok"}}]}""", "data: [DONE]"))
         assertEquals("done ok", ChatCompletionsModel(endpoint()).check())
     }
+
+    @Test
+    fun fast_params_are_dropped_when_the_model_rejects_them() = runBlocking {
+        val fast = endpoint().copy(optionalBody = Provider.GEMINI.fastParams())
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{\"error\":{\"message\":\"Request contains an invalid argument.\"}}"))
+        server.enqueue(sse("""data: {"choices":[{"delta":{"content":"tap #1"}}]}""", "data: [DONE]"))
+        server.enqueue(sse("""data: {"choices":[{"delta":{"content":"tap #2"}}]}""", "data: [DONE]"))
+        val model = ChatCompletionsModel(fast)
+        assertEquals("tap #1", model.stream(request).toList().joinToString(""))
+        assertEquals("tap #2", model.stream(request).toList().joinToString(""))
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"reasoning_effort\":\"minimal\""))
+        assertTrue(!server.takeRequest().body.readUtf8().contains("reasoning_effort"))
+        assertTrue(!server.takeRequest().body.readUtf8().contains("reasoning_effort"))
+    }
+
+    @Test
+    fun rate_limits_are_waited_out() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "0").setBody("{\"error\":{\"message\":\"slow down\"}}"))
+        server.enqueue(sse("""data: {"choices":[{"delta":{"content":"done ok"}}]}""", "data: [DONE]"))
+        assertEquals("done ok", ChatCompletionsModel(endpoint()).stream(request).toList().joinToString(""))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun the_reply_cap_leaves_room_for_thinking() = runBlocking {
+        server.enqueue(sse("""data: {"choices":[{"delta":{"content":"done"}}]}""", "data: [DONE]"))
+        ChatCompletionsModel(endpoint()).stream(request).toList()
+        assertTrue(server.takeRequest().body.readUtf8().contains("\"max_tokens\":2000"))
+    }
 }

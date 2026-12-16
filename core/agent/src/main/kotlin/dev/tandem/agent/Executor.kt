@@ -82,6 +82,9 @@ class Executor(
             ExecResult.Cancelled
         }
         is Action.Done -> ExecResult.Finished(action.summary)
+        Action.Look -> ExecResult.Ok("a screenshot comes with the next screen")
+        is Action.Alarm, is Action.Timer, is Action.OpenUrl, is Action.Navigate, is Action.WebSearch, is Action.Flashlight, is Action.Dial ->
+            phone.shortcut(action)?.let { changed(ExecResult.Ok(it)) } ?: ExecResult.Failed("this phone cannot do that shortcut; use the app instead")
     }
 
     private suspend fun type(action: Action.Type): ExecResult {

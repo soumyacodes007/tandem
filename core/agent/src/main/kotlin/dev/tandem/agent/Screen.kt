@@ -44,6 +44,8 @@ class Screen(
     /** JPEG screenshot, when one was requested and allowed. */
     val image: ByteArray? = null,
     val keyboardVisible: Boolean = false,
+    /** A web page or canvas is showing, so the element list may be incomplete. */
+    val webContent: Boolean = false,
 ) {
     fun element(id: Int): Element? = elements.firstOrNull { it.id == id }
 
@@ -64,5 +66,19 @@ class Screen(
         acc * 31 + (e.label.hashCode() * 17 + e.role.hashCode()) * 31 + e.bounds.hashCode() + (e.checked?.hashCode() ?: 0)
     }
 
-    fun withoutImage(): Screen = Screen(width, height, elements, app, null, keyboardVisible)
+    fun withoutImage(): Screen = Screen(width, height, elements, app, null, keyboardVisible, webContent)
+
+    fun withImage(jpeg: ByteArray?): Screen = Screen(width, height, elements, app, jpeg, keyboardVisible, webContent)
+
+    /**
+     * The element list alone may not be enough: few labelled controls, many unlabelled buttons,
+     * or web content. Then a screenshot goes with it.
+     */
+    fun needsImage(): Boolean {
+        if (webContent) return true
+        if (elements.count { it.label.isNotBlank() } < 4) return true
+        val clickable = elements.count { it.clickable }
+        val unlabelled = elements.count { it.clickable && it.label.isBlank() }
+        return clickable > 0 && unlabelled * 3 >= clickable
+    }
 }

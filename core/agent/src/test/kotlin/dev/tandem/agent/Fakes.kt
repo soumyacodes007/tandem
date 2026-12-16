@@ -54,6 +54,11 @@ class FakePhone(var current: Screen = screen()) {
         }
 
         override suspend fun press(key: Key) = did("press ${key.name.lowercase()}")
+        override suspend fun shortcut(action: dev.tandem.actions.Action): String? {
+            did("shortcut $action")
+            return "done"
+        }
+
         override suspend fun openApp(name: String): OpenResult {
             if (name.equals("nothing", ignoreCase = true)) return OpenResult.NotFound(listOf("Notes"))
             did("open $name")

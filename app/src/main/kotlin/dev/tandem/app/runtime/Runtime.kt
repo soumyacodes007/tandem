@@ -62,6 +62,7 @@ class Runtime(private val app: Application) : OverlayActions {
     private var agent: Agent? = null
     private var agentService: TandemService? = null
     private var agentSettings: AppSettings? = null
+    private var lastModel: dev.tandem.agent.ActionModel? = null
 
     init {
         scope.launch { settingsStore.flow.collect { _settings.value = it } }
@@ -134,10 +135,10 @@ class Runtime(private val app: Application) : OverlayActions {
     private fun startConversation() {
         val service = TandemService.running.value ?: return
         val current = _settings.value
-        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
+        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.screenshots != dev.tandem.agent.ScreenshotPolicy.NEVER }
         // The model speaks for itself in a conversation; no text-to-speech.
         val surface = OverlaySurface(overlay) { }
-        val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel))
+        val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel, screenshots = current.screenshots))
         val session = LiveSession(
             config = current.realtime(dev.tandem.agent.LivePrompt.instructions(talkBack = current.talkBack, level = current.askLevel), dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.llm.LiveChannel.inputRate(current.liveUrl, dev.tandem.app.voice.LiveAudio.supportedInputRate())),
             driver = driver,
@@ -185,7 +186,14 @@ class Runtime(private val app: Application) : OverlayActions {
         scope.launch { settingsStore.update(change) }
     }
 
+    /** Opens the model connection early (app opened, user started talking or typing). */
+    fun warmUp() {
+        agent()
+        lastModel?.warmUp()
+    }
+
     private fun heard(text: String, final: Boolean) {
+        if (!final && overlay.heard.value.isEmpty()) warmUp()
         overlay.heard.value = if (final) "" else text
         agent()?.hear(text, final)
     }
@@ -221,10 +229,13 @@ class Runtime(private val app: Application) : OverlayActions {
         val current = _settings.value
         val existing = agent
         if (existing != null && agentService === service && (agentSettings == current || existing.running.value)) return existing
-        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
-        val model = if (current.ready) ChatCompletionsModel(current.endpoint()) else MissingKeyModel(MISSING_MODEL)
+        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.screenshots != dev.tandem.agent.ScreenshotPolicy.NEVER }
+        val model = if (current.ready) ChatCompletionsModel(current.endpoint(), notes = { note -> scope.launch { log.add(Entry.Kind.NOTE, note) } }) else MissingKeyModel(MISSING_MODEL)
+        lastModel = model
+        android.util.Log.i("TandemSpeed", "model ${current.model} via ${current.provider}, fast=${current.fastReplies}, extra=${current.endpoint().optionalBody}, screenshots=${current.screenshots}")
         val surface = OverlaySurface(overlay) { if (_settings.value.talkBack) speaker.say(it) }
-        val config = AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel)
+        val config = AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel, screenshots = current.screenshots)
+        model.warmUp()
         return Agent(phone, model, surface, scope, config, log::record).also {
             agent = it
             agentService = service

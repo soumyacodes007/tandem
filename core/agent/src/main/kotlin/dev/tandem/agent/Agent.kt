@@ -4,6 +4,7 @@ import dev.tandem.actions.Action
 import dev.tandem.actions.ActionParser
 import dev.tandem.actions.LineAssembler
 import dev.tandem.actions.ParseResult
+import dev.tandem.actions.isShortcut
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,7 +45,7 @@ class Agent(
 
     private var job: Job? = null
     private var steering = Channel<String>(Channel.UNLIMITED)
-    private var prefetch: Deferred<Screen?>? = null
+    private var prefetch: Deferred<Read?>? = null
     private var prefetchAt = 0L
 
     /** Speech, partial or final. Typed requests come in as final. */
@@ -64,7 +65,10 @@ class Agent(
             return
         }
         when (val local = LocalCommands.match(t)) {
-            is LocalCommand.Act -> launch { runLocal(local.action) }
+            is LocalCommand.Act -> launch {
+                // A shortcut this phone cannot do falls back to doing it through the app.
+                if (!runLocal(local.action) && local.action.isShortcut) runTask(t)
+            }
             LocalCommand.Stop -> stop("Stopped")
             null -> launch { runTask(t) }
         }
@@ -110,7 +114,7 @@ class Agent(
     private fun prefetchScreen() {
         prefetchAt = now()
         // A failed early read must not fail the caller's scope; the task just reads again.
-        prefetch = scope.async { runCatching { phone.observe(withImage = true) }.getOrNull() }
+        prefetch = scope.async { runCatching { readScreen(settled = null, wantImage = false) }.getOrNull() }
     }
 
     private fun clearPrefetch() {
@@ -118,17 +122,41 @@ class Agent(
         prefetch = null
     }
 
-    private suspend fun firstScreen(): Screen {
+    private suspend fun firstScreen(): Read {
         val early = prefetch
         prefetch = null
         if (early != null && now() - prefetchAt <= config.prefetchFreshMs) {
             early.await()?.let { return it }
         }
         early?.cancel()
-        return phone.observe(withImage = true)
+        return readScreen(settled = null, wantImage = false)
     }
 
-    private suspend fun runLocal(action: Action) {
+    /** A read of the screen and what it cost. */
+    private class Read(val screen: Screen, val readMs: Long, val imageMs: Long?)
+
+    /**
+     * Reads the screen, or reuses the one [settled] returned, and adds a screenshot only when the
+     * policy calls for it: always, or (AUTO) when asked for, after a failure, or when the element
+     * list alone is too thin.
+     */
+    private suspend fun readScreen(settled: Screen?, wantImage: Boolean): Read {
+        val t0 = now()
+        val text = settled ?: phone.observe(withImage = false)
+        val readMs = if (settled != null) 0 else now() - t0
+        val needed = when (config.screenshots) {
+            ScreenshotPolicy.ALWAYS -> true
+            ScreenshotPolicy.NEVER -> false
+            ScreenshotPolicy.AUTO -> wantImage || text.needsImage()
+        }
+        if (!needed) return Read(text, readMs, null)
+        val t1 = now()
+        val image = phone.screenshot()
+        return Read(text.withImage(image), readMs, now() - t1)
+    }
+
+    /** Runs a local command; false if it failed. */
+    private suspend fun runLocal(action: Action): Boolean {
         clearPrefetch()
         surface.status(Status.Acting(action.describe()))
         val screen = phone.observe(withImage = false)
@@ -138,9 +166,10 @@ class Agent(
         when (result) {
             is ExecResult.Ok -> surface.status(Status.Finished(result.detail.replaceFirstChar { it.uppercase() }.takeIf { result.detail != "ok" } ?: "Done"))
             is ExecResult.Finished -> surface.status(Status.Finished(action.describe()))
-            is ExecResult.Failed -> surface.status(Status.Failed(result.reason))
+            is ExecResult.Failed -> if (!action.isShortcut) surface.status(Status.Failed(result.reason))
             ExecResult.Cancelled -> surface.status(Status.Stopped("Cancelled"))
         }
+        return result !is ExecResult.Failed
     }
 
     private suspend fun runTask(task: String) {
@@ -149,17 +178,24 @@ class Agent(
         var feedback = emptyList<String>()
         val notes = mutableListOf<String>()
         var emptyReplies = 0
+        var settled: Screen? = null
+        var settleMs = 0L
+        var wantImage = false
 
         for (step in 1..config.maxSteps) {
             while (true) notes += steering.tryReceive().getOrNull() ?: break
             surface.status(Status.Thinking)
-            val screen = if (step == 1) firstScreen() else phone.observe(withImage = true)
-            val text = Prompt.step(task, step, config.maxSteps, feedback, notes, screen, config.maxElements)
+            val read = if (step == 1) firstScreen() else readScreen(settled, wantImage)
+            val screen = read.screen
+            val onDemand = config.screenshots == ScreenshotPolicy.AUTO
+            val text = Prompt.step(task, step, config.maxSteps, feedback, notes, screen, config.maxElements, onDemand)
             notes.clear()
             val request = ModelRequest(Prompt.system(config.askLevel), history.toList() + Turn(Role.USER, text, screen.image))
 
             val record = ReplyRecord()
             val outcome = askWithRetry(request, screen, step, record)
+            listener.onEvent(AgentEvent.StepTiming(step, settleMs, read.readMs, read.imageMs, record.firstWordMs, record.firstActionMs))
+            wantImage = record.wantsImage || record.failed
 
             history += Turn(Role.USER, "[step $step] app: ${screen.app ?: "unknown"}")
             history += Turn(Role.ASSISTANT, record.lines.joinToString("\n").ifEmpty { "(no actions)" })
@@ -193,7 +229,9 @@ class Agent(
                     }
                 }
             }
-            settle()
+            val t = now()
+            settled = settle(phone, config)
+            settleMs = now() - t
         }
         throw IllegalStateException("Stopped after ${config.maxSteps} steps without finishing")
     }
@@ -238,14 +276,17 @@ class Agent(
             val action = when (val parsed = ActionParser.parse(line)) {
                 ParseResult.Skip -> return true
                 is ParseResult.Invalid -> {
+                    record.failed = true
                     record.add(line, "not understood: ${parsed.reason}", ok = false, listener, counts = false)
                     return false
                 }
                 is ParseResult.Parsed -> parsed.action
             }
-            if (!record.acted && action !is Action.Say) {
+            if (record.firstActionMs == null && action !is Action.Say) {
+                record.firstActionMs = now() - asked
                 listener.onEvent(AgentEvent.FirstAction(step, now() - asked))
             }
+            if (action is Action.Look) record.wantsImage = true
             if (action !is Action.Say && action !is Action.Done && action !is Action.Confirm) {
                 surface.status(Status.Acting(action.describe()))
             }
@@ -253,7 +294,10 @@ class Agent(
             record.add(line, describe(result), ok = result !is ExecResult.Failed, listener, counts = action !is Action.Say)
             return when (result) {
                 is ExecResult.Ok -> true
-                is ExecResult.Failed -> false
+                is ExecResult.Failed -> {
+                    record.failed = true
+                    false
+                }
                 is ExecResult.Finished -> {
                     outcome = ReplyOutcome.Finished(result.summary)
                     false
@@ -267,6 +311,7 @@ class Agent(
 
         try {
             model.stream(request).collect { chunk ->
+                if (record.firstWordMs == null && chunk.isNotBlank()) record.firstWordMs = now() - asked
                 for (line in assembler.feed(chunk)) if (!handle(line)) throw StopReading()
             }
             assembler.finish()?.let { handle(it) }
@@ -275,8 +320,6 @@ class Agent(
         }
         return outcome
     }
-
-    private suspend fun settle() = settle(phone, config)
 
     private fun describe(result: ExecResult): String = when (result) {
         is ExecResult.Ok -> result.detail
@@ -293,6 +336,10 @@ class Agent(
         val lines = mutableListOf<String>()
         val results = mutableListOf<String>()
         var acted = false
+        var firstWordMs: Long? = null
+        var firstActionMs: Long? = null
+        var wantsImage = false
+        var failed = false
 
         fun add(line: String, result: String, ok: Boolean, listener: AgentListener, counts: Boolean = true) {
             lines += line

@@ -55,6 +55,7 @@ How to act:
         notes: List<String>,
         screen: Screen,
         maxElements: Int,
+        screenshotsOnDemand: Boolean = false,
     ): String = buildString {
         append("Task: ").append(task).append('\n')
         if (notes.isNotEmpty()) {
@@ -66,7 +67,11 @@ How to act:
         }
         append("\nStep ").append(step).append(" of ").append(maxSteps).append(".\n")
         append(describe(screen, maxElements))
-        if (screen.image != null) append("\nThe screenshot is attached.")
+        if (screen.image != null) {
+            append("\nThe screenshot is attached.")
+        } else if (screenshotsOnDemand) {
+            append("\nNo screenshot this step; write `look` if you need to see the screen.")
+        }
     }
 
     /** The element list, with each element's centre on the 0-1000 grid. */
@@ -79,10 +84,17 @@ How to act:
             return@buildString
         }
         append("Elements (#id role \"label\" [state] @ x,y):\n")
-        for (e in screen.elements.take(maxElements)) {
+        // Fewer tokens means a faster first word: skip text that only repeats a control's label
+        // and unlabelled text or images nobody can act on.
+        val controlLabels = screen.elements.filter { it.role != "text" && it.role != "image" }.map { it.label }.toHashSet()
+        val shown = screen.elements.filter { e ->
+            val passive = e.role == "text" || e.role == "image"
+            !(passive && (e.label.isBlank() || e.label in controlLabels))
+        }
+        for (e in shown.take(maxElements)) {
             val (x, y) = screen.toGrid(e.bounds.center)
             append('#').append(e.id).append(' ').append(e.role)
-            if (e.label.isNotBlank()) append(" \"").append(e.label.replace('\n', ' ').take(80)).append('"')
+            if (e.label.isNotBlank()) append(" \"").append(e.label.replace('\n', ' ').take(60)).append('"')
             val state = buildList {
                 if (e.focused) add("focused")
                 if (e.checked == true) add("on")
@@ -93,8 +105,8 @@ How to act:
             if (state.isNotEmpty()) append(" [").append(state.joinToString(", ")).append(']')
             append(" @ ").append(x).append(',').append(y).append('\n')
         }
-        if (screen.elements.size > maxElements) {
-            append("… ").append(screen.elements.size - maxElements).append(" more not listed\n")
+        if (shown.size > maxElements) {
+            append("… ").append(shown.size - maxElements).append(" more not listed\n")
         }
     }
 

@@ -25,6 +25,7 @@ object LocalCommands {
             val direction = Direction.valueOf(m.groupValues[1].uppercase())
             return LocalCommand.Act(Action.Scroll(direction))
         }
+        shortcut(light(utterance))?.let { return LocalCommand.Act(it) }
         OPEN.matchEntire(s)?.let { m ->
             val app = m.groupValues[2].trim()
             val words = app.split(' ')
@@ -33,8 +34,30 @@ object LocalCommands {
         return null
     }
 
+    /** Alarms, timers, flashlight, web addresses, directions and web searches said in full. */
+    private fun shortcut(s: String): Action? {
+        ALARM.matchEntire(s)?.let { m ->
+            val (time, _) = dev.tandem.actions.Shortcuts.time(m.groupValues[1]) ?: return null
+            return Action.Alarm(time.first, time.second)
+        }
+        TIMER.matchEntire(s)?.let { m -> dev.tandem.actions.Shortcuts.seconds(m.groupValues[1])?.let { return Action.Timer(it) } }
+        FLASHLIGHT.matchEntire(s)?.let { m -> return Action.Flashlight(m.groupValues[1] == "on" || m.groupValues[2] == "on") }
+        URL.matchEntire(s)?.let { m -> return Action.OpenUrl(m.groupValues[1]) }
+        NAVIGATE.matchEntire(s)?.let { m -> return Action.Navigate(m.groupValues[1]) }
+        SEARCH.matchEntire(s)?.let { m -> return Action.WebSearch(m.groupValues[1]) }
+        return null
+    }
+
     /** True when the whole utterance means "stop" (checked on partial speech too). */
     fun isStop(utterance: String): Boolean = normalize(utterance) in STOP
+
+    /** Like [normalize] but keeps dots and colons, which times and web addresses need. */
+    private fun light(text: String): String {
+        var s = text.lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.', '!', '?', ',')
+        for (prefix in POLITE_PREFIXES) if (s.startsWith("$prefix ")) s = s.removePrefix("$prefix ").trim().trimStart(',')
+        s = s.removeSuffix(" please").removeSuffix(", please").trim()
+        return s
+    }
 
     private fun normalize(text: String): String {
         var s = text.lowercase().replace(Regex("[^\\p{L}\\p{N}' ]+"), " ").replace(Regex("\\s+"), " ").trim()
@@ -62,5 +85,12 @@ object LocalCommands {
 
     private val SCROLL = Regex("""(?:scroll|swipe|go) (up|down|left|right)(?: a bit| a little| more)?""")
     private val OPEN = Regex("""(open|launch|start) (?:the )?(.+?)(?: app)?""")
+    private val ALARM = Regex("""(?:set (?:an |the |my )?alarm (?:for |at )?|wake me up at |wake me at )(\d{1,2}(?::\d{2})? ?(?:a\.?m\.?|p\.?m\.?)?)""")
+    private val TIMER = Regex("""(?:set (?:a |the )?timer (?:for )?|start (?:a )?timer (?:for )?|timer (?:for )?)((?:\d+(?:\.\d+)? ?(?:hours?|hrs?|minutes?|mins?|seconds?|secs?|h|m|s) ?(?:and )?)+)""")
+    private val FLASHLIGHT = Regex("""turn (on|off) (?:the )?(?:flashlight|torch)|(?:flashlight|torch) (on|off)""")
+    private val URL = Regex("""(?:open|go to|visit) ((?:https?://)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/\S*)?)""")
+    private val NAVIGATE = Regex("""(?:navigate to|directions to|take me to|get directions to) (.+)""")
+    private val SEARCH = Regex("""(?:search (?:the web |google )?for|look up) (.+)""")
+
     private val JOINERS = setOf("and", "then", "to", "with", "for", "in", "on", "about")
 }

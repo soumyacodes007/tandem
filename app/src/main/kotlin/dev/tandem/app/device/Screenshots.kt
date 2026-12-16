@@ -75,7 +75,7 @@ class Screenshots(private val service: AccessibilityService) {
     }
 
     private companion object {
-        const val MAX_WIDTH = 768
-        const val QUALITY = 70
+        const val MAX_WIDTH = 640
+        const val QUALITY = 60
     }
 }

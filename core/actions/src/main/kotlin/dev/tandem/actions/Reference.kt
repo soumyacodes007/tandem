@@ -13,4 +13,10 @@ press KEY                   back, home, recents, notifications, quick_settings, 
 wait MS                     wait up to 5000 ms for something to load
 confirm TEXT                before an irreversible step (send, pay, post, delete): show TEXT with a countdown the user can cancel
 say TEXT                    a short message for the user
-done TEXT                   the task is finished; TEXT is the answer or a one-line summary"""
+done TEXT                   the task is finished; TEXT is the answer or a one-line summary
+look                        get a screenshot with the next screen (only when the element list is not enough)
+Shortcuts (one step, no tapping; prefer them):
+alarm H:MM [am|pm] [LABEL]  set an alarm        timer DURATION        e.g. timer 5m, timer 1h30m
+url ADDRESS                 open a web page     navigate PLACE        directions in Maps
+search_web QUERY            web search          flashlight on|off
+dial NUMBER                 open the dialer with a number"""

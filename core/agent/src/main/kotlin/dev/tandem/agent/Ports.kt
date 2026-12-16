@@ -22,6 +22,18 @@ interface Phone {
     suspend fun type(text: String, element: Element?): TypeResult
     suspend fun press(key: Key): Boolean
     suspend fun openApp(name: String): OpenResult
+
+    /** Only a screenshot (JPEG), for when the element list was already read. */
+    suspend fun screenshot(): ByteArray? = observe(withImage = true).image
+
+    /**
+     * Waits until the screen has been still for [quietMs] (at most [maxMs]). False when this phone
+     * cannot tell, and the agent falls back to comparing reads.
+     */
+    suspend fun waitForQuiet(quietMs: Long, maxMs: Long): Boolean = false
+
+    /** Runs a shortcut action (alarm, timer, url…); what happened, or null when not supported. */
+    suspend fun shortcut(action: dev.tandem.actions.Action): String? = null
 }
 
 sealed interface TypeResult {
@@ -45,6 +57,9 @@ class ModelRequest(val system: String, val turns: List<Turn>)
 /** A model that answers in action lines, streamed as text chunks. */
 fun interface ActionModel {
     fun stream(request: ModelRequest): Flow<String>
+
+    /** Opens the network connection early, so the first request starts faster. Optional. */
+    fun warmUp() {}
 }
 
 /** What the user sees. Implemented by the overlay on Android. */
