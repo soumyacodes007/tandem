@@ -11,6 +11,7 @@ import dev.tandem.llm.RealtimeConfig
 import dev.tandem.llm.RealtimeListener
 import dev.tandem.llm.ToolCall
 import dev.tandem.llm.ToolOutput
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -35,6 +36,12 @@ class LiveSession(
     private var tools: Job? = null
     private var ready = false
     private var finished = false
+
+    /** What the model said in the current turn, logged when the turn ends. */
+    private val spoken = StringBuilder()
+
+    /** Heard text arrives in pieces; logged as one entry when the model answers. */
+    private val heard = StringBuilder()
 
     fun start() {
         overlay.status.value = Status.Thinking
@@ -69,29 +76,40 @@ class LiveSession(
     override fun onAudio(pcm: ByteArray) = audio.play(pcm)
 
     override fun onText(delta: String) = onMain {
+        spoken.append(delta)
         overlay.message.value = ((overlay.message.value ?: "") + delta).takeLast(300)
     }
 
     override fun onHeard(text: String) = onMain {
-        overlay.status.value = Status.Listening(text.trim())
-        log.add(Entry.Kind.YOU, text.trim())
+        heard.append(text)
+        overlay.status.value = Status.Listening(heard.toString().trim().takeLast(120))
     }
 
     override fun onSpeechStarted() = onMain {
+        Log.i(TAG, "interrupted (user speech or noise)")
+        flushSpoken(interrupted = true)
         audio.interrupt()
         overlay.message.value = null
         if (tools?.isActive != true) overlay.status.value = Status.Listening("")
     }
 
     override fun onResponseStarted() = onMain {
+        if (heard.isNotBlank()) {
+            log.add(Entry.Kind.YOU, heard.toString().trim())
+            heard.clear()
+        }
         if (tools?.isActive != true) overlay.status.value = Status.Thinking
     }
 
     override fun onResponseDone() = onMain {
+        Log.i(TAG, "turn done")
+        flushSpoken(interrupted = false)
         if (tools?.isActive != true && !finished) overlay.status.value = Status.Listening("")
     }
 
     override fun onToolCalls(calls: List<ToolCall>) = onMain {
+        Log.i(TAG, "tool calls: " + calls.joinToString { it.name + it.arguments })
+        flushSpoken(interrupted = false)
         tools = scope.launch {
             val results = calls.map { call -> call to run(call) }
             if (!finished) client.sendToolResults(results)
@@ -104,6 +122,7 @@ class LiveSession(
     }
 
     override fun onError(message: String, fatal: Boolean) = onMain {
+        Log.w(TAG, "error (fatal=$fatal): $message")
         log.add(Entry.Kind.FAILED, message)
         if (fatal) stop(message)
     }
@@ -129,7 +148,17 @@ class LiveSession(
         return ToolOutput(result.text, result.image)
     }
 
+    private fun flushSpoken(interrupted: Boolean) {
+        val text = spoken.toString().trim()
+        spoken.clear()
+        if (text.isNotEmpty()) log.add(Entry.Kind.NOTE, "Tandem said: " + text + if (interrupted) " (cut off)" else "")
+    }
+
     private fun onMain(block: () -> Unit) {
         scope.launch { block() }
+    }
+
+    private companion object {
+        const val TAG = "TandemLive"
     }
 }
