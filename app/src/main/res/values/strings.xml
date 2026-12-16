@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Tandem</string>
+    <string name="accessibility_label">Tandem</string>
+    <string name="accessibility_summary">Lets Tandem see the screen and tap, type and swipe when you give it a task.</string>
+    <string name="accessibility_description">Tandem is a voice assistant that operates your phone for you. When you give it a task, it reads what is on the screen (text, buttons and a screenshot), sends that and your request to the AI model you chose, and performs the taps, swipes and typing the model returns. It acts only during a task you started, shows what it is doing, and stops when you say stop or press Stop. It never types into password fields.</string>
 </resources>
