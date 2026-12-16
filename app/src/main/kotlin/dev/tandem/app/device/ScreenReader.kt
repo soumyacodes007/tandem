@@ -44,7 +44,9 @@ class ScreenReader(private val service: AccessibilityService) {
         for (root in roots) collect(root, screenRect, elements, found, insideNamedControl = false, depth = 0)
 
         nodes = found
-        val app = roots.firstOrNull()?.packageName?.toString()?.let(::appLabel)
+        // No app window means Android is between two screens (or only Tandem is showing).
+        val appWindow = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && runCatching { it.root?.packageName?.toString() != service.packageName }.getOrDefault(false) }
+        val app = appWindow?.let { runCatching { it.root?.packageName?.toString() }.getOrNull() }?.let(::appLabel)
         return Screen(width, height, elements, app, null, keyboard)
     }
 

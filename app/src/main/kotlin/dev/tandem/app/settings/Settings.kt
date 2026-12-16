@@ -24,12 +24,30 @@ data class AppSettings(
     val sendScreenshots: Boolean = true,
     val confirmSeconds: Int = 3,
     val maxSteps: Int = 30,
+    /** Conversation mode: Listen talks to a realtime voice model instead of speech recognition. */
+    val liveEnabled: Boolean = false,
+    val liveUrl: String = DEFAULT_LIVE_URL,
+    val liveModel: String = DEFAULT_LIVE_MODEL,
+    val liveVoice: String = "",
 ) {
     val hasKey get() = apiKey.isNotBlank() || !provider.needsKey
     val ready get() = hasKey && model.isNotBlank() && baseUrl.startsWith("http")
 
     /** Plain http to a server outside the local network would expose the key and screenshots. */
     val insecure get() = baseUrl.trim().startsWith("http://", ignoreCase = true) && !isLocalAddress(baseUrl)
+
+    /** Realtime models only work in conversation mode, not as the main model. */
+    val modelIsRealtime get() = looksRealtime(model)
+
+    fun realtime(instructions: String, tools: List<dev.tandem.llm.ToolDef>, inputRate: Int) = dev.tandem.llm.RealtimeConfig(
+        url = liveUrl.trim(),
+        apiKey = apiKey.trim().ifEmpty { null },
+        model = liveModel.trim(),
+        instructions = instructions,
+        tools = tools,
+        voice = liveVoice.trim().ifEmpty { null },
+        inputRate = inputRate,
+    )
 
     fun endpoint() = Endpoint(
         baseUrl = baseUrl.trim(),
@@ -57,6 +75,10 @@ class SettingsStore(private val context: Context) {
             prefs[SCREENSHOTS] = next.sendScreenshots
             prefs[CONFIRM] = next.confirmSeconds
             prefs[MAX_STEPS] = next.maxSteps
+            prefs[LIVE] = next.liveEnabled
+            prefs[LIVE_URL] = next.liveUrl
+            prefs[LIVE_MODEL] = next.liveModel
+            prefs[LIVE_VOICE] = next.liveVoice
         }
     }
 
@@ -71,6 +93,10 @@ class SettingsStore(private val context: Context) {
             sendScreenshots = this[SCREENSHOTS] ?: true,
             confirmSeconds = this[CONFIRM] ?: 3,
             maxSteps = this[MAX_STEPS] ?: 30,
+            liveEnabled = this[LIVE] ?: false,
+            liveUrl = this[LIVE_URL] ?: DEFAULT_LIVE_URL,
+            liveModel = this[LIVE_MODEL] ?: DEFAULT_LIVE_MODEL,
+            liveVoice = this[LIVE_VOICE] ?: "",
         )
     }
 
@@ -83,6 +109,10 @@ class SettingsStore(private val context: Context) {
         val SCREENSHOTS = booleanPreferencesKey("send_screenshots")
         val CONFIRM = intPreferencesKey("confirm_seconds")
         val MAX_STEPS = intPreferencesKey("max_steps")
+        val LIVE = booleanPreferencesKey("live_enabled")
+        val LIVE_URL = stringPreferencesKey("live_url")
+        val LIVE_MODEL = stringPreferencesKey("live_model")
+        val LIVE_VOICE = stringPreferencesKey("live_voice")
     }
 }
 
@@ -92,4 +122,13 @@ fun isLocalAddress(url: String): Boolean {
     if (host == "localhost" || host.endsWith(".local") || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")) return true
     val parts = host.split(".")
     return parts.size == 4 && parts[0] == "172" && (parts[1].toIntOrNull() ?: 0) in 16..31
+}
+
+const val DEFAULT_LIVE_URL = "wss://openrouter.ai/api/alpha/realtime"
+const val DEFAULT_LIVE_MODEL = "google/gemini-3.8-live"
+
+/** Realtime voice models (Gemini Live, GPT-Realtime…) that need the realtime API, not chat completions. */
+fun looksRealtime(model: String): Boolean {
+    val m = model.lowercase()
+    return Regex("(^|[/-])live($|-)").containsMatchIn(m) || "realtime" in m || m.endsWith("-voice") || "gpt-live" in m
 }

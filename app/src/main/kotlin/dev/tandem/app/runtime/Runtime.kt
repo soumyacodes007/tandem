@@ -80,8 +80,18 @@ class Runtime(private val app: Application) : OverlayActions {
 
     val serviceOn: Boolean get() = TandemService.running.value != null
 
+    private var live: LiveSession? = null
+    private val _conversation = MutableStateFlow(false)
+
+    /** True while a realtime voice conversation is open. */
+    val conversation: StateFlow<Boolean> = _conversation.asStateFlow()
+
     /** Runs a typed request. Returns a problem to show, or null when it started. */
     fun submit(text: String): String? {
+        live?.let {
+            it.say(text)
+            return null
+        }
         val a = agent() ?: return SERVICE_OFF
         overlay.message.value = null
         a.submit(text)
@@ -89,6 +99,7 @@ class Runtime(private val app: Application) : OverlayActions {
     }
 
     override fun stop() {
+        live?.stop()
         agent?.stop("Stopped")
         speaker.silence()
     }
@@ -99,7 +110,7 @@ class Runtime(private val app: Application) : OverlayActions {
     }
 
     override fun toggleListening() {
-        if (overlay.listening.value) stopListening() else startListening()
+        if (overlay.listening.value || live != null) stopListening() else startListening()
     }
 
     /** Starts the microphone. Returns a problem to show, or null when listening. */
@@ -116,11 +127,42 @@ class Runtime(private val app: Application) : OverlayActions {
             return problem
         }
         overlay.listening.value = true
-        voice.start()
+        if (_settings.value.liveEnabled) startConversation() else voice.start()
         return null
     }
 
+    private fun startConversation() {
+        val service = TandemService.running.value ?: return
+        val current = _settings.value
+        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
+        // The model speaks for itself in a conversation; no text-to-speech.
+        val surface = OverlaySurface(overlay) { }
+        val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds))
+        val session = LiveSession(
+            config = current.realtime(dev.tandem.agent.LivePrompt.INSTRUCTIONS, dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.app.voice.LiveAudio.supportedInputRate()),
+            driver = driver,
+            overlay = overlay,
+            scope = scope,
+            log = log,
+        ) { problem ->
+            live = null
+            _conversation.value = false
+            overlay.listening.value = false
+            ListenService.stop(app)
+            if (problem != null) {
+                _notice.value = problem
+                overlay.status.value = Status.Failed(problem)
+            } else {
+                overlay.status.value = Status.Stopped("Conversation ended")
+            }
+        }
+        live = session
+        _conversation.value = true
+        session.start()
+    }
+
     fun stopListening() {
+        live?.stop()
         voice.stop()
         overlay.listening.value = false
         overlay.heard.value = ""

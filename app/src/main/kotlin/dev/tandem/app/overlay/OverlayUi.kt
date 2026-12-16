@@ -99,7 +99,7 @@ internal fun Pill(state: OverlayState, actions: OverlayActions) {
 private fun StatusRow(status: Status, listening: Boolean, heard: String, level: Float, actions: OverlayActions) {
     val (dot, text) = when (status) {
         Status.Idle -> (if (listening) Mint else Sky) to (if (heard.isNotEmpty()) "“$heard”" else "Listening…")
-        is Status.Listening -> Mint to "“${status.heard}”"
+        is Status.Listening -> Mint to (if (status.heard.isBlank()) "Listening…" else "“${status.heard}”")
         Status.Thinking -> Sky to "Thinking…"
         is Status.Acting -> Sky to status.what
         is Status.Finished -> Green to status.summary

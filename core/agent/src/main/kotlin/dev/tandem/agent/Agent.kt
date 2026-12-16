@@ -276,17 +276,7 @@ class Agent(
         return outcome
     }
 
-    /** Waits until two reads of the screen in a row look the same (or gives up). */
-    private suspend fun settle() {
-        delay(config.minSettleMs)
-        var last = phone.observe(withImage = false).signature()
-        repeat(config.settleMaxPolls) {
-            delay(config.settlePollMs)
-            val current = phone.observe(withImage = false).signature()
-            if (current == last) return
-            last = current
-        }
-    }
+    private suspend fun settle() = settle(phone, config)
 
     private fun describe(result: ExecResult): String = when (result) {
         is ExecResult.Ok -> result.detail

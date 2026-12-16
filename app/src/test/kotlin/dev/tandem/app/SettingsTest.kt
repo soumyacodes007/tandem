@@ -2,6 +2,7 @@ package dev.tandem.app
 
 import dev.tandem.app.settings.AppSettings
 import dev.tandem.app.settings.isLocalAddress
+import dev.tandem.app.settings.looksRealtime
 import dev.tandem.llm.Provider
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,5 +29,17 @@ class SettingsTest {
         assertFalse(AppSettings(provider = Provider.OPENROUTER, apiKey = "").ready)
         assertTrue(AppSettings(provider = Provider.OPENROUTER, apiKey = "sk-1").ready)
         assertTrue(AppSettings(provider = Provider.OLLAMA, model = "qwen3-vl").ready)
+    }
+
+    @Test
+    fun realtime_models_are_recognised() {
+        assertTrue(looksRealtime("google/gemini-3.8-live"))
+        assertTrue(looksRealtime("gemini-4-live"))
+        assertTrue(looksRealtime("openai/gpt-realtime-2.1"))
+        assertTrue(looksRealtime("openai/gpt-live-1"))
+        assertTrue(looksRealtime("x-ai/grok-voice"))
+        assertFalse(looksRealtime("google/gemini-3.5-flash-lite"))
+        assertFalse(looksRealtime("google/gemini-4-hydrogen"))
+        assertFalse(looksRealtime("qwen/qwen3-vl-livebench"))
     }
 }

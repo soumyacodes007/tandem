@@ -61,6 +61,23 @@ understand images, and the phone must reach your computer on the same Wi-Fi.
 Instant commands (no model, no key): *go back, go home, recent apps, scroll up/down,
 open APP, show notifications, quick settings, lock the phone, stop*.
 
+### Conversation mode (realtime voice)
+
+Turn on **Model → Conversation mode** and **Listen** opens a live spoken conversation with a
+realtime voice model. It hears you directly, answers out loud, can be interrupted, and works the
+phone through two tools: `look` (element list and screenshot) and `phone` (action lines). The
+countdown before risky steps and the password refusal still apply.
+
+| Voice model | Address |
+|---|---|
+| `google/gemini-3.8-live` (default) | `wss://openrouter.ai/api/alpha/realtime` (uses your OpenRouter key) |
+| `openai/gpt-realtime-2.1`, `x-ai/grok-voice`, `qwen/qwen-audio-3.1-realtime-flash` | same OpenRouter address |
+| `gpt-realtime-2.1` | `wss://api.openai.com/v1/realtime` (with an OpenAI key) |
+
+OpenRouter's realtime API is in alpha and may need access enabled for your account; **Test voice
+connection** tells you. Realtime models only work here, not as the main model. The Model screen
+warns if you enter one there.
+
 ## How it works
 
 ```text

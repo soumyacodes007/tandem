@@ -57,6 +57,7 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
     var showKey by remember { mutableStateOf(false) }
     var check by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
+    var liveCheck by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -107,7 +108,14 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
             value = draft.model,
             onValueChange = { draft = draft.copy(model = it) },
             label = { Text("Model") },
-            supportingText = { Text("Needs a model that understands images.") },
+            isError = draft.modelIsRealtime,
+            supportingText = {
+                if (draft.modelIsRealtime) {
+                    Text("This is a realtime voice model: it only works in Conversation mode below. Use a normal model here, e.g. google/gemini-3.5-flash-lite.", color = MaterialTheme.colorScheme.error)
+                } else {
+                    Text("Needs a model that understands images.")
+                }
+            },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -147,6 +155,48 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
         check?.let { Text(it, color = if (it.startsWith("Problem")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
 
         HorizontalDivider()
+        Text("Conversation mode", style = MaterialTheme.typography.titleMedium)
+        Toggle(
+            "Talk with a realtime voice model",
+            "Listen opens a live spoken conversation (Gemini Live, GPT-Realtime). It sees the screen and answers out loud. Uses the API key above.",
+            draft.liveEnabled,
+        ) { draft = draft.copy(liveEnabled = it) }
+        if (draft.liveEnabled) {
+            OutlinedTextField(
+                value = draft.liveModel,
+                onValueChange = { draft = draft.copy(liveModel = it.trim()) },
+                label = { Text("Voice model") },
+                supportingText = { Text("e.g. google/gemini-3.8-live or openai/gpt-realtime-2.1") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.liveUrl,
+                onValueChange = { draft = draft.copy(liveUrl = it.trim()) },
+                label = { Text("Realtime address") },
+                supportingText = { Text("OpenRouter: wss://openrouter.ai/api/alpha/realtime (alpha, may need access). OpenAI: wss://api.openai.com/v1/realtime") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.liveVoice,
+                onValueChange = { draft = draft.copy(liveVoice = it.trim()) },
+                label = { Text("Voice (optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(
+                enabled = liveCheck != "Connecting…",
+                onClick = {
+                    liveCheck = "Connecting…"
+                    scope.launch { liveCheck = checkRealtime(draft) }
+                },
+            ) { Text("Test voice connection") }
+            liveCheck?.let { Text(it, color = if (it.startsWith("Problem")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        }
+
+        HorizontalDivider()
         Text("Behaviour", style = MaterialTheme.typography.titleMedium)
         Toggle("Speak replies", "Read answers and messages aloud.", draft.speakReplies) { draft = draft.copy(speakReplies = it) }
         Toggle(
@@ -178,5 +228,24 @@ private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (B
             Text(detail, style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** Opens a realtime session, waits for it to be configured, and closes it again. */
+private suspend fun checkRealtime(settings: AppSettings): String {
+    val result = kotlinx.coroutines.CompletableDeferred<String>()
+    val client = dev.tandem.llm.RealtimeClient(
+        settings.realtime("Connection check. Say nothing.", emptyList(), inputRate = 24_000),
+        object : dev.tandem.llm.RealtimeListener {
+            override fun onReady() { result.complete("Works. The voice model is ready.") }
+            override fun onError(message: String, fatal: Boolean) { result.complete("Problem: $message") }
+            override fun onClosed(reason: String?) { result.complete("Problem: closed${reason?.let { " ($it)" } ?: ""}") }
+        },
+    )
+    client.connect()
+    return try {
+        kotlinx.coroutines.withTimeoutOrNull(12_000) { result.await() } ?: "Problem: no answer within 12 seconds"
+    } finally {
+        client.close()
     }
 }

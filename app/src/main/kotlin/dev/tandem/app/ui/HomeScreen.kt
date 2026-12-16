@@ -184,7 +184,7 @@ private fun StatusLine(status: Status, listening: Boolean, heard: String) {
             listening -> "Listening. Say what you want done, or “stop”."
             else -> "Ready. Type a task, or tap Listen and talk."
         }
-        is Status.Listening -> "“${status.heard}”"
+        is Status.Listening -> if (status.heard.isBlank()) "Listening. Talk to Tandem, or type below." else "“${status.heard}”"
         Status.Thinking -> "Thinking…"
         is Status.Acting -> status.what
         is Status.Finished -> status.summary
