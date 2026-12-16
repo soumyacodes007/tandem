@@ -28,6 +28,9 @@ data class AppSettings(
     val hasKey get() = apiKey.isNotBlank() || !provider.needsKey
     val ready get() = hasKey && model.isNotBlank() && baseUrl.startsWith("http")
 
+    /** Plain http to a server outside the local network would expose the key and screenshots. */
+    val insecure get() = baseUrl.trim().startsWith("http://", ignoreCase = true) && !isLocalAddress(baseUrl)
+
     fun endpoint() = Endpoint(
         baseUrl = baseUrl.trim(),
         apiKey = apiKey.trim().ifEmpty { null },
@@ -81,4 +84,12 @@ class SettingsStore(private val context: Context) {
         val CONFIRM = intPreferencesKey("confirm_seconds")
         val MAX_STEPS = intPreferencesKey("max_steps")
     }
+}
+
+/** True for addresses on this device or the local network (localhost, 10.x, 192.168.x, 172.16-31.x, *.local). */
+fun isLocalAddress(url: String): Boolean {
+    val host = url.trim().substringAfter("://").substringBefore("/").substringBefore(":").lowercase()
+    if (host == "localhost" || host.endsWith(".local") || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.")) return true
+    val parts = host.split(".")
+    return parts.size == 4 && parts[0] == "172" && (parts[1].toIntOrNull() ?: 0) in 16..31
 }

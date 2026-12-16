@@ -136,7 +136,8 @@ class Agent(
         val ok = result is ExecResult.Ok
         listener.onEvent(AgentEvent.Line(action.describe(), describe(result), ok))
         when (result) {
-            is ExecResult.Ok, is ExecResult.Finished -> surface.status(Status.Finished(action.describe()))
+            is ExecResult.Ok -> surface.status(Status.Finished(result.detail.replaceFirstChar { it.uppercase() }.takeIf { result.detail != "ok" } ?: "Done"))
+            is ExecResult.Finished -> surface.status(Status.Finished(action.describe()))
             is ExecResult.Failed -> surface.status(Status.Failed(result.reason))
             ExecResult.Cancelled -> surface.status(Status.Stopped("Cancelled"))
         }

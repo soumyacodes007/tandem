@@ -56,8 +56,19 @@ class Overlay(
     private var hidden = 0
     private var untouchable = 0
 
-    fun show() {
-        if (pill != null) return
+    /** Adds the overlay windows; false if Android refused (the caller may try again shortly). */
+    fun show(): Boolean {
+        if (pill != null) return true
+        return try {
+            add()
+            true
+        } catch (e: WindowManager.BadTokenException) {
+            destroy()
+            false
+        }
+    }
+
+    private fun add() {
         owner.start()
         val touchLayer = compose { TouchRings(state.touches) }
         windows.addView(
@@ -75,9 +86,9 @@ class Overlay(
                 title = "Tandem touches"
             },
         )
+        touches = touchLayer
         val pillView = compose { Pill(state, actions) }
         windows.addView(pillView, pillParams)
-        touches = touchLayer
         pill = pillView
     }
 

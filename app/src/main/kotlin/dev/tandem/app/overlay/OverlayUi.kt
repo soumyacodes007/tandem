@@ -78,7 +78,8 @@ internal fun Pill(state: OverlayState, actions: OverlayActions) {
             } else {
                 StatusRow(status, listening, heard, level, actions)
                 val caption = message
-                if (caption != null && (status is Status.Finished || status is Status.Acting || status is Status.Thinking)) {
+                val repeatsStatus = (status as? Status.Finished)?.summary == caption
+                if (caption != null && !repeatsStatus && (status is Status.Finished || status is Status.Acting || status is Status.Thinking)) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         caption,

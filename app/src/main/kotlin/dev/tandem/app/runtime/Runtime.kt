@@ -148,6 +148,7 @@ class Runtime(private val app: Application) : OverlayActions {
     }
 
     private fun serviceChanged(service: TandemService?) {
+        android.util.Log.i("Tandem", "service " + if (service == null) "off" else "on")
         windows?.destroy()
         windows = null
         agent?.stop("Accessibility access changed")
@@ -156,7 +157,18 @@ class Runtime(private val app: Application) : OverlayActions {
             stopListening()
             return
         }
-        windows = Overlay(service, overlay, this).also { it.show() }
+        val created = Overlay(service, overlay, this)
+        windows = created
+        if (!created.show()) {
+            scope.launch {
+                repeat(5) {
+                    delay(400)
+                    if (windows !== created) return@launch
+                    if (created.show()) return@launch
+                }
+                _notice.value = "Tandem could not show its overlay; tasks still run without it."
+            }
+        }
         service.onAccessibilityButton = ::toggleListening
     }
 

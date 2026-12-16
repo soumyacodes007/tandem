@@ -129,8 +129,13 @@ class AccessibilityPhone(
     }
 
     override suspend fun openApp(name: String): OpenResult = withContext(Dispatchers.Default) {
-        val app = apps.launch(name)
-        if (app != null) OpenResult.Opened(app.label) else OpenResult.NotFound(apps.similar(name))
+        val app = apps.launch(name) ?: return@withContext OpenResult.NotFound(apps.similar(name))
+        // Wait until it is really in front, so the next screen read shows the app and not the old screen.
+        for (attempt in 0 until 30) {
+            if (service.rootInActiveWindow?.packageName?.toString() == app.packageName) break
+            delay(100)
+        }
+        OpenResult.Opened(app.label)
     }
 
     /** The live node for an element of the last read, refreshed. */

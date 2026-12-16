@@ -93,7 +93,12 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
             value = draft.baseUrl,
             onValueChange = { draft = draft.copy(baseUrl = it) },
             label = { Text("Address") },
-            supportingText = { if (!draft.provider.needsKey) Text("Your computer's address on the same Wi-Fi, e.g. http://192.168.1.10:11434/v1") },
+            supportingText = {
+                when {
+                    draft.insecure -> Text("Plain http outside your own network sends the key and screenshots unencrypted. Use https.", color = MaterialTheme.colorScheme.error)
+                    !draft.provider.needsKey -> Text("Your computer's address on the same Wi-Fi, e.g. http://192.168.1.10:11434/v1")
+                }
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth(),

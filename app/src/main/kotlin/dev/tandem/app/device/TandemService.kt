@@ -23,8 +23,12 @@ class TandemService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        android.util.Log.i("Tandem", "accessibility service connected")
         accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback)
-        current.value = this
+        // Announce after onServiceConnected returns: until then the window token for overlays is
+        // not usable on some Android versions.
+        android.os.Handler(mainLooper).post { if (connected) current.value = this }
+        connected = true
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -41,7 +45,10 @@ class TandemService : AccessibilityService() {
         super.onDestroy()
     }
 
+    private var connected = false
+
     private fun release() {
+        connected = false
         runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
         if (current.value === this) current.value = null
     }
