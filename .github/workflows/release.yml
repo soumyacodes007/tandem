@@ -1,0 +1,50 @@
+name: release
+
+# Push a tag like v0.1.0 to build and publish an APK on the GitHub release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.TANDEM_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests
+        run: ./gradlew test
+
+      - name: Signed release APK (when signing secrets are set)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TANDEM_KEYSTORE_BASE64 }}
+          TANDEM_KEYSTORE_PASSWORD: ${{ secrets.TANDEM_KEYSTORE_PASSWORD }}
+          TANDEM_KEY_ALIAS: ${{ secrets.TANDEM_KEY_ALIAS }}
+          TANDEM_KEY_PASSWORD: ${{ secrets.TANDEM_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          TANDEM_KEYSTORE="$RUNNER_TEMP/release.jks" ./gradlew :app:assembleRelease
+          mkdir -p dist && cp app/build/outputs/apk/release/app-release.apk "dist/Tandem-${GITHUB_REF_NAME}.apk"
+
+      - name: Debug-signed APK (no signing secrets)
+        if: env.HAS_KEYSTORE != 'true'
+        run: |
+          ./gradlew :app:assembleDebug
+          mkdir -p dist && cp app/build/outputs/apk/debug/app-debug.apk "dist/Tandem-${GITHUB_REF_NAME}-debug.apk"
+
+      - name: Checksums
+        run: cd dist && sha256sum *.apk > SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

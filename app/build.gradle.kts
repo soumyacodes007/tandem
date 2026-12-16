@@ -17,6 +17,20 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release signing comes from environment variables (CI secrets); without them the release
+    // build is unsigned and CI publishes the debug-signed APK instead.
+    val keystore = System.getenv("TANDEM_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("TANDEM_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TANDEM_KEY_ALIAS")
+                keyPassword = System.getenv("TANDEM_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -26,6 +40,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
