@@ -25,7 +25,7 @@ class LiveDriver(
     }
 
     suspend fun run(commands: String): Result {
-        val executor = Executor(phone, surface, phone.observe(withImage = false), config.confirmSeconds)
+        val executor = Executor(phone, surface, phone.observe(withImage = false), config.confirmSeconds, config.askLevel)
         val report = mutableListOf<String>()
         var finished: String? = null
         var cancelled = false
@@ -80,7 +80,19 @@ object LivePrompt {
     const val PHONE = "phone"
 
     /** The system instructions; with [talkBack] off the model works silently. */
-    fun instructions(talkBack: Boolean): String = (if (talkBack) TALKING else SILENT) + "\n\n" + BODY
+    fun instructions(talkBack: Boolean, level: AskLevel = AskLevel.ALL): String {
+        val rule = when (level) {
+            AskLevel.NEVER -> """- Never pay, buy, send, post or delete unless the user asked for exactly that. When they did,
+  just do it; do not use `confirm`."""
+            AskLevel.PAYMENTS -> """- Never pay, buy, send, post or delete unless the user asked for exactly that. Right before
+  paying or buying, include `confirm TEXT` in the $PHONE call. Do not use `confirm` for anything else."""
+            AskLevel.ALL -> LIVE_CONFIRM_RULE
+        }
+        return (if (talkBack) TALKING else SILENT) + "\n\n" + BODY.replace(LIVE_CONFIRM_RULE, rule)
+    }
+
+    private val LIVE_CONFIRM_RULE = """- Never pay, buy, send, post or delete unless the user asked for exactly that. Right before such
+  a step, include `confirm TEXT` in the $PHONE call; the user gets a countdown to cancel."""
 
     private val TALKING = """
 You are Tandem, a voice assistant that operates the user's Android phone while talking with them.

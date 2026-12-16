@@ -254,13 +254,33 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
             "More accurate. Off sends only the on-screen text, which is cheaper and more private.",
             draft.sendScreenshots,
         ) { draft = draft.copy(sendScreenshots = it) }
-        Text("Countdown before risky steps: ${draft.confirmSeconds} s")
-        Slider(
-            value = draft.confirmSeconds.toFloat(),
-            onValueChange = { draft = draft.copy(confirmSeconds = it.roundToInt()) },
-            valueRange = 2f..10f,
-            steps = 7,
+        Text("Ask before risky steps", style = MaterialTheme.typography.bodyLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((level, title) in listOf(
+                dev.tandem.agent.AskLevel.NEVER to "Never",
+                dev.tandem.agent.AskLevel.PAYMENTS to "Payments only",
+                dev.tandem.agent.AskLevel.ALL to "Send, pay & delete",
+            )) {
+                FilterChip(selected = draft.askLevel == level, onClick = { draft = draft.copy(askLevel = level) }, label = { Text(title) })
+            }
+        }
+        Text(
+            when (draft.askLevel) {
+                dev.tandem.agent.AskLevel.NEVER -> "Tandem just does what you asked, with no pauses. It still never types passwords."
+                dev.tandem.agent.AskLevel.PAYMENTS -> "Sending, posting and deleting just happen. Paying, buying and wiping data get a short countdown you can cancel."
+                dev.tandem.agent.AskLevel.ALL -> "Sending, posting, deleting and paying all get a short countdown you can cancel."
+            },
+            style = MaterialTheme.typography.bodySmall,
         )
+        if (draft.askLevel != dev.tandem.agent.AskLevel.NEVER) {
+            Text("Countdown: ${draft.confirmSeconds} s")
+            Slider(
+                value = draft.confirmSeconds.toFloat(),
+                onValueChange = { draft = draft.copy(confirmSeconds = it.roundToInt()) },
+                valueRange = 2f..10f,
+                steps = 7,
+            )
+        }
         Text("Most steps per task: ${draft.maxSteps}")
         Slider(
             value = draft.maxSteps.toFloat(),

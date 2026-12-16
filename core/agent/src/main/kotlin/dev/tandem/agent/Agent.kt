@@ -132,7 +132,7 @@ class Agent(
         clearPrefetch()
         surface.status(Status.Acting(action.describe()))
         val screen = phone.observe(withImage = false)
-        val result = Executor(phone, surface, screen, config.confirmSeconds).run(action)
+        val result = Executor(phone, surface, screen, config.confirmSeconds, config.askLevel).run(action)
         val ok = result is ExecResult.Ok
         listener.onEvent(AgentEvent.Line(action.describe(), describe(result), ok))
         when (result) {
@@ -156,7 +156,7 @@ class Agent(
             val screen = if (step == 1) firstScreen() else phone.observe(withImage = true)
             val text = Prompt.step(task, step, config.maxSteps, feedback, notes, screen, config.maxElements)
             notes.clear()
-            val request = ModelRequest(Prompt.SYSTEM, history.toList() + Turn(Role.USER, text, screen.image))
+            val request = ModelRequest(Prompt.system(config.askLevel), history.toList() + Turn(Role.USER, text, screen.image))
 
             val record = ReplyRecord()
             val outcome = askWithRetry(request, screen, step, record)
@@ -229,7 +229,7 @@ class Agent(
     }
 
     private suspend fun read(request: ModelRequest, screen: Screen, step: Int, record: ReplyRecord): ReplyOutcome {
-        val executor = Executor(phone, surface, screen, config.confirmSeconds)
+        val executor = Executor(phone, surface, screen, config.confirmSeconds, config.askLevel)
         val assembler = LineAssembler()
         val asked = now()
         var outcome: ReplyOutcome = ReplyOutcome.Continue

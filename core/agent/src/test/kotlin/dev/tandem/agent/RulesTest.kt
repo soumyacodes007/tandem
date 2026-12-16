@@ -44,6 +44,27 @@ class RulesTest {
     }
 
     @Test
+    fun ask_levels() {
+        assertFalse(RiskGate.needsConfirm("Send", AskLevel.NEVER))
+        assertFalse(RiskGate.needsConfirm("Pay ₹499", AskLevel.NEVER))
+        assertFalse(RiskGate.needsConfirm("Send", AskLevel.PAYMENTS))
+        assertFalse(RiskGate.needsConfirm("Delete", AskLevel.PAYMENTS))
+        assertTrue(RiskGate.needsConfirm("Pay ₹499", AskLevel.PAYMENTS))
+        assertTrue(RiskGate.needsConfirm("Place order", AskLevel.PAYMENTS))
+        assertTrue(RiskGate.needsConfirm("Factory reset", AskLevel.PAYMENTS))
+        assertTrue(RiskGate.needsConfirm("Send", AskLevel.ALL))
+    }
+
+    @Test
+    fun prompts_follow_the_ask_level() {
+        assertTrue(Prompt.system(AskLevel.ALL).contains("such a step, write `confirm TEXT`"))
+        assertTrue(Prompt.system(AskLevel.NEVER).contains("do not write `confirm`"))
+        assertTrue(Prompt.system(AskLevel.PAYMENTS).contains("paying or buying, write `confirm TEXT`"))
+        assertTrue(LivePrompt.instructions(false, AskLevel.NEVER).contains("do not use `confirm`"))
+        assertTrue(LivePrompt.instructions(false, AskLevel.ALL).contains("the user gets a countdown"))
+    }
+
+    @Test
     fun screen_description_lists_elements_on_the_grid() {
         val s = Screen(
             1000, 2000,

@@ -5,6 +5,8 @@ data class AgentConfig(
     val maxSteps: Int = 30,
     /** Countdown before a risky step, in seconds. */
     val confirmSeconds: Int = 3,
+    /** Which steps get that countdown. */
+    val askLevel: AskLevel = AskLevel.ALL,
     /** Wait after acting before checking whether the screen has settled. */
     val minSettleMs: Long = 250,
     val settlePollMs: Long = 200,

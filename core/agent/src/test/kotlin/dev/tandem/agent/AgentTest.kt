@@ -98,6 +98,31 @@ class AgentTest {
     }
 
     @Test
+    fun with_asking_off_risky_taps_and_confirm_lines_just_run() = runTest {
+        val phone = FakePhone(screen(button(3, "Send"), button(4, "Pay ₹499"), app = "Shop"))
+        val surface = FakeSurface()
+        val events = mutableListOf<AgentEvent>()
+        val model = ScriptedModel.lines("confirm Send it\ntap #3\ntap #4\ndone ok")
+        val agent = Agent(phone.phone, model, surface, this, AgentConfig(askLevel = AskLevel.NEVER), { events += it }, { testScheduler.currentTime })
+        agent.submit("send and pay")
+        advanceUntilIdle()
+        assertEquals(listOf("tap Send", "tap Pay ₹499"), phone.log)
+        assertTrue(surface.confirms.isEmpty())
+    }
+
+    @Test
+    fun payments_only_asks_before_paying_but_not_sending() = runTest {
+        val phone = FakePhone(screen(button(3, "Send"), button(4, "Pay ₹499"), app = "Shop"))
+        val surface = FakeSurface()
+        val model = ScriptedModel.lines("tap #3\ntap #4\ndone ok")
+        val agent = Agent(phone.phone, model, surface, this, AgentConfig(askLevel = AskLevel.PAYMENTS), AgentListener.None, { testScheduler.currentTime })
+        agent.submit("send and pay")
+        advanceUntilIdle()
+        assertEquals(listOf("tap Send", "tap Pay ₹499"), phone.log)
+        assertEquals(listOf("Tap “Pay ₹499”?"), surface.confirms)
+    }
+
+    @Test
     fun short_requests_run_locally_without_the_model() = runTest {
         val r = rig(ScriptedModel.lines())
         r.agent.submit("go back")

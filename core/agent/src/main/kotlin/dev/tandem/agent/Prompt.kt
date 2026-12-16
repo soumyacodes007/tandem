@@ -5,7 +5,22 @@ import dev.tandem.actions.ACTION_REFERENCE
 /** What the model is told: the rules once, then each step's screen. */
 object Prompt {
 
-    val SYSTEM = """
+    /** The rules, with the confirm instruction matching the user's [AskLevel]. */
+    fun system(level: AskLevel): String = SYSTEM.replace(CONFIRM_RULE, confirmRule(level))
+
+    internal fun confirmRule(level: AskLevel): String = when (level) {
+        AskLevel.NEVER -> """- Never pay, buy, send, post or delete unless the user asked for exactly that. When they did,
+  just do it; do not write `confirm`."""
+        AskLevel.PAYMENTS -> """- Never pay, buy, send, post or delete unless the user asked for exactly that. Right before
+  paying or buying, write `confirm TEXT` describing it; if the user cancels, stop. Do not
+  write `confirm` for anything else."""
+        AskLevel.ALL -> CONFIRM_RULE
+    }
+
+    private val CONFIRM_RULE = """- Never pay, buy, send, post or delete unless the user asked for exactly that. Right before
+  such a step, write `confirm TEXT` describing it; if the user cancels, stop."""
+
+    private val SYSTEM = """
 You operate an Android phone for its owner, who is talking to you. Each turn you get the task,
 what happened after your last reply, the list of on-screen elements and usually a screenshot.
 

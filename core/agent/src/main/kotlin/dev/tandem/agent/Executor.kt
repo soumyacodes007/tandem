@@ -28,6 +28,7 @@ class Executor(
     private val surface: Surface,
     private var screen: Screen,
     private val confirmSeconds: Int,
+    private val askLevel: AskLevel = AskLevel.ALL,
 ) {
     /** The screen may have changed since [screen] was read. */
     private var dirty = false
@@ -71,7 +72,10 @@ class Executor(
             surface.say(action.text)
             ExecResult.Ok("shown")
         }
-        is Action.Confirm -> if (surface.confirm(action.text, confirmSeconds)) {
+        is Action.Confirm -> if (!asksFor(action.text)) {
+            approved = true
+            ExecResult.Ok("no need to ask; go ahead")
+        } else if (surface.confirm(action.text, confirmSeconds)) {
             approved = true
             ExecResult.Ok("the user let it go ahead")
         } else {
@@ -102,7 +106,7 @@ class Executor(
             is Resolved.At -> r.at to r.element
         }
         val label = element?.label.orEmpty()
-        if (RiskGate.isRisky(label) && !approved) {
+        if (RiskGate.needsConfirm(label, askLevel) && !approved) {
             if (!surface.confirm("Tap “${label.take(40)}”?", confirmSeconds)) return ExecResult.Cancelled
         }
         approved = false
@@ -139,6 +143,13 @@ class Executor(
         // Something with the same name far away is probably a different control.
         val far = abs(best.bounds.center.y - c.y) > fresh.height / 3f && candidates.size > 1
         return if (far) null else best
+    }
+
+    /** Whether a `confirm` line should really pause, given the user's setting. */
+    private fun asksFor(text: String) = when (askLevel) {
+        AskLevel.NEVER -> false
+        AskLevel.PAYMENTS -> RiskGate.isPayment(text)
+        AskLevel.ALL -> true
     }
 
     private fun changed(result: ExecResult): ExecResult {

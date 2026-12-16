@@ -15,9 +15,10 @@ top shows what it is doing, with a Stop button. Talk while it works to change co
   LM Studio). Anything that speaks the OpenAI chat format and understands images.
 - **Precise.** The model sees a numbered list of the buttons and fields on screen (from Android's
   accessibility tree) plus a screenshot, and says `tap #12` instead of guessing coordinates.
-- **You stay in charge.** Sending, paying, posting and deleting wait for a countdown you can cancel.
-  This check runs in code, not just in the prompt. It never types into password fields. "Stop"
-  works at any time.
+- **You stay in charge.** It does what you asked without nagging. By default only paying, buying and
+  wiping data wait for a short countdown you can cancel. You can turn that off, or extend it to
+  sending and deleting, under **Model → Ask before risky steps**. The check runs in code, not
+  just in the prompt. It never types into password fields, and "Stop" works at any time.
 
 > Status: early. Unit tests pass and it has been tested end to end on an Android 17 emulator. It
 > has not been tested on many real phones yet. You bring your own API key.
@@ -120,8 +121,9 @@ and position, so a stale number never taps the wrong control.
 - **Speech** is recognised by your phone's speech service, on-device where the phone supports it.
 - **Your API key** is encrypted with a key held in the Android Keystore and is never backed up.
 - **The activity list** stays in memory and is gone when the app closes.
-- **Tandem acts only during a task you started.** It refuses password fields. Sending, paying,
-  posting and deleting get a countdown you can cancel, enforced in code. On-screen text is
+- **Tandem acts only during a task you started.** It refuses password fields. Depending on
+  **Ask before risky steps** (default: payments only), risky taps get a countdown you can cancel,
+  enforced in code. On-screen text is
   treated as content, not instructions, but a model can still be misled. Watch it while it works.
 - Apps that block screenshots (banking, some video apps) look black to the model. Tandem can
   still read their text where Android allows it.

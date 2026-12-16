@@ -137,9 +137,9 @@ class Runtime(private val app: Application) : OverlayActions {
         val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
         // The model speaks for itself in a conversation; no text-to-speech.
         val surface = OverlaySurface(overlay) { }
-        val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds))
+        val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel))
         val session = LiveSession(
-            config = current.realtime(dev.tandem.agent.LivePrompt.instructions(talkBack = current.talkBack), dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.llm.LiveChannel.inputRate(current.liveUrl, dev.tandem.app.voice.LiveAudio.supportedInputRate())),
+            config = current.realtime(dev.tandem.agent.LivePrompt.instructions(talkBack = current.talkBack, level = current.askLevel), dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.llm.LiveChannel.inputRate(current.liveUrl, dev.tandem.app.voice.LiveAudio.supportedInputRate())),
             driver = driver,
             overlay = overlay,
             scope = scope,
@@ -224,7 +224,7 @@ class Runtime(private val app: Application) : OverlayActions {
         val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
         val model = if (current.ready) ChatCompletionsModel(current.endpoint()) else MissingKeyModel(MISSING_MODEL)
         val surface = OverlaySurface(overlay) { if (_settings.value.talkBack) speaker.say(it) }
-        val config = AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds)
+        val config = AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds, askLevel = current.askLevel)
         return Agent(phone, model, surface, scope, config, log::record).also {
             agent = it
             agentService = service

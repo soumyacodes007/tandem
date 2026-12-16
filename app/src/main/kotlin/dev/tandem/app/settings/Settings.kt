@@ -26,6 +26,8 @@ data class AppSettings(
     /** Send screenshots with the element list (off: text only, cheaper, less accurate). */
     val sendScreenshots: Boolean = true,
     val confirmSeconds: Int = 3,
+    /** Which steps pause for a countdown first. Default: only payments (and wiping data). */
+    val askLevel: dev.tandem.agent.AskLevel = dev.tandem.agent.AskLevel.PAYMENTS,
     val maxSteps: Int = 30,
     /** Conversation mode: Listen talks to a realtime voice model instead of speech recognition. */
     val liveEnabled: Boolean = false,
@@ -94,6 +96,7 @@ class SettingsStore(private val context: Context) {
             prefs[TALK_BACK] = next.talkBack
             prefs[SCREENSHOTS] = next.sendScreenshots
             prefs[CONFIRM] = next.confirmSeconds
+            prefs[ASK] = next.askLevel.name
             prefs[MAX_STEPS] = next.maxSteps
             prefs[LIVE] = next.liveEnabled
             prefs[LIVE_URL] = next.liveUrl
@@ -113,6 +116,7 @@ class SettingsStore(private val context: Context) {
             talkBack = this[TALK_BACK] ?: false,
             sendScreenshots = this[SCREENSHOTS] ?: true,
             confirmSeconds = this[CONFIRM] ?: 3,
+            askLevel = this[ASK]?.let { n -> dev.tandem.agent.AskLevel.entries.firstOrNull { it.name == n } } ?: dev.tandem.agent.AskLevel.PAYMENTS,
             maxSteps = this[MAX_STEPS] ?: 30,
             liveEnabled = this[LIVE] ?: false,
             liveUrl = this[LIVE_URL] ?: DEFAULT_LIVE_URL,
@@ -130,6 +134,7 @@ class SettingsStore(private val context: Context) {
         val TALK_BACK = booleanPreferencesKey("talk_back")
         val SCREENSHOTS = booleanPreferencesKey("send_screenshots")
         val CONFIRM = intPreferencesKey("confirm_seconds")
+        val ASK = stringPreferencesKey("ask_level")
         val MAX_STEPS = intPreferencesKey("max_steps")
         val LIVE = booleanPreferencesKey("live_enabled")
         val LIVE_URL = stringPreferencesKey("live_url")
