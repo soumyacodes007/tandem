@@ -41,6 +41,21 @@ data class AppSettings(
     /** Plain http to a server outside the local network would expose the key and screenshots. */
     val insecure get() = baseUrl.trim().startsWith("http://", ignoreCase = true) && !isLocalAddress(baseUrl)
 
+    /** Which service conversation mode talks to, from its address. */
+    val liveService: LiveService get() = LiveService.of(liveUrl)
+
+    /** The main key is for the same service, so conversation mode can reuse it. */
+    val liveSharesMainKey: Boolean
+        get() = when (liveService) {
+            LiveService.GEMINI -> provider == Provider.GEMINI
+            LiveService.OPENROUTER -> provider == Provider.OPENROUTER
+            LiveService.OPENAI -> provider == Provider.OPENAI
+            LiveService.OTHER -> true
+        }
+
+    /** Conversation mode has no usable key yet. */
+    val liveKeyMissing: Boolean get() = liveApiKey.isBlank() && (!liveSharesMainKey || apiKey.isBlank())
+
     /** Realtime models only work in conversation mode, not as the main model. */
     val modelIsRealtime get() = looksRealtime(model)
 
@@ -151,4 +166,22 @@ val LIVE_PRESETS = listOf(
 fun looksRealtime(model: String): Boolean {
     val m = model.lowercase()
     return Regex("(^|[/-])live($|-)").containsMatchIn(m) || "realtime" in m || m.endsWith("-voice") || "gpt-live" in m
+}
+
+/** The realtime services conversation mode knows, with what their key is called and where to get one. */
+enum class LiveService(val keyName: String, val keyHint: String, val keyUrl: String?) {
+    GEMINI("Google AI Studio key", "Starts with AIza", "https://aistudio.google.com/apikey"),
+    OPENROUTER("OpenRouter key", "Starts with sk-or-", "https://openrouter.ai/settings/keys"),
+    OPENAI("OpenAI key", "Starts with sk-", "https://platform.openai.com/api-keys"),
+    OTHER("API key", "", null),
+    ;
+
+    companion object {
+        fun of(url: String): LiveService = when {
+            "generativelanguage.googleapis.com" in url -> GEMINI
+            "openrouter.ai" in url -> OPENROUTER
+            "api.openai.com" in url -> OPENAI
+            else -> OTHER
+        }
+    }
 }

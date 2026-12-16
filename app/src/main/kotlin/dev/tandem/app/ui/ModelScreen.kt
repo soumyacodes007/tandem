@@ -3,6 +3,8 @@ package dev.tandem.app.ui
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -49,7 +51,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Which model Tandem uses, the key, and how it behaves. Changes apply from the next task. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -160,11 +162,12 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
         Text("Conversation mode", style = MaterialTheme.typography.titleMedium)
         Toggle(
             "Talk with a realtime voice model",
-            "Listen opens a live spoken conversation (Gemini Live, GPT-Realtime). It sees the screen and answers out loud.",
+            "Listen opens a live voice session (Gemini Live, GPT-Realtime): you speak, it sees the screen and acts. Turn on to set up its key.",
             draft.liveEnabled,
         ) { draft = draft.copy(liveEnabled = it) }
         if (draft.liveEnabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Service", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((title, url, model) in LIVE_PRESETS) {
                     FilterChip(
                         selected = draft.liveUrl == url,
@@ -176,6 +179,35 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
                     )
                 }
             }
+            val service = draft.liveService
+            OutlinedTextField(
+                value = draft.liveApiKey,
+                onValueChange = {
+                    draft = draft.copy(liveApiKey = it.trim())
+                    liveCheck = null
+                },
+                label = { Text("Voice key: ${service.keyName}") },
+                placeholder = { if (draft.liveSharesMainKey && draft.apiKey.isNotBlank()) Text("Same as the key above") else Text(service.keyHint) },
+                isError = draft.liveKeyMissing,
+                supportingText = {
+                    when {
+                        draft.liveKeyMissing -> Text(
+                            "Paste your ${service.keyName} here." + if (!draft.liveSharesMainKey) " The key above is for ${draft.provider.title}, a different service." else "",
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        draft.liveApiKey.isBlank() -> Text("Empty: uses the ${draft.provider.title} key above.")
+                        else -> Text("Saved encrypted on this phone.")
+                    }
+                },
+                singleLine = true,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = { TextButton(onClick = { showKey = !showKey }) { Text(if (showKey) "Hide" else "Show") } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            service.keyUrl?.let { url ->
+                TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) { Text("Get your ${service.keyName}") }
+            }
             OutlinedTextField(
                 value = draft.liveModel,
                 onValueChange = { draft = draft.copy(liveModel = it.trim()) },
@@ -185,42 +217,23 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
+                value = draft.liveVoice,
+                onValueChange = { draft = draft.copy(liveVoice = it.trim()) },
+                label = { Text("Voice (optional)") },
+                supportingText = { Text("Only matters with Talk back on. Gemini: e.g. Puck, Kore, Charon.") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
                 value = draft.liveUrl,
                 onValueChange = { draft = draft.copy(liveUrl = it.trim()) },
-                label = { Text("Realtime address") },
-                supportingText = { Text("Pick a preset above. OpenRouter's realtime API is in alpha and may need access enabled.") },
+                label = { Text("Address (set by the service above)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = draft.liveVoice,
-                onValueChange = { draft = draft.copy(liveVoice = it.trim()) },
-                label = { Text("Voice (optional)") },
-                supportingText = { Text("Gemini: e.g. Puck, Kore, Charon. Leave empty for the default.") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = draft.liveApiKey,
-                onValueChange = { draft = draft.copy(liveApiKey = it.trim()) },
-                label = { Text("Voice API key (optional)") },
-                supportingText = {
-                    Text(
-                        if (dev.tandem.llm.LiveChannel.isGemini(draft.liveUrl)) {
-                            "Your Google AI Studio key (starts with AIza). Empty uses the key above."
-                        } else {
-                            "Empty uses the key above."
-                        },
-                    )
-                },
-                singleLine = true,
-                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
             OutlinedButton(
-                enabled = liveCheck != "Connecting…",
+                enabled = liveCheck != "Connecting…" && !draft.liveKeyMissing,
                 onClick = {
                     liveCheck = "Connecting…"
                     scope.launch { liveCheck = checkRealtime(draft) }
