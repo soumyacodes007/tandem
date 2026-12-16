@@ -46,6 +46,14 @@ class LiveDriverTest {
     }
 
     @Test
+    fun silent_and_talking_instructions() {
+        val silent = LivePrompt.instructions(talkBack = false)
+        assertTrue(silent.contains("Work silently") && silent.contains("Tools:") && silent.contains("open APP"))
+        val talking = LivePrompt.instructions(talkBack = true)
+        assertTrue(talking.contains("Speak briefly") && !talking.contains("Work silently"))
+    }
+
+    @Test
     fun done_is_reported() = runTest {
         val result = LiveDriver(FakePhone(calculator).phone, FakeSurface()).run("tap #1\ndone pressed one")
         assertEquals("pressed one", result.finished)

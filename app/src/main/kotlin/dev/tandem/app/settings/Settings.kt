@@ -18,8 +18,11 @@ data class AppSettings(
     val baseUrl: String = provider.baseUrl,
     val model: String = provider.defaultModel,
     val apiKey: String = "",
-    /** Read `say` and `done` messages aloud. */
-    val speakReplies: Boolean = true,
+    /**
+     * Talk back: read messages aloud in normal mode and play the voice model's replies in
+     * conversation mode. Off by default: Tandem just does the task, with captions only.
+     */
+    val talkBack: Boolean = false,
     /** Send screenshots with the element list (off: text only, cheaper, less accurate). */
     val sendScreenshots: Boolean = true,
     val confirmSeconds: Int = 3,
@@ -73,7 +76,7 @@ class SettingsStore(private val context: Context) {
             prefs[BASE_URL] = next.baseUrl
             prefs[MODEL] = next.model
             prefs[API_KEY] = KeyVault.encrypt(next.apiKey)
-            prefs[SPEAK] = next.speakReplies
+            prefs[TALK_BACK] = next.talkBack
             prefs[SCREENSHOTS] = next.sendScreenshots
             prefs[CONFIRM] = next.confirmSeconds
             prefs[MAX_STEPS] = next.maxSteps
@@ -92,7 +95,7 @@ class SettingsStore(private val context: Context) {
             baseUrl = this[BASE_URL] ?: provider.baseUrl,
             model = this[MODEL] ?: provider.defaultModel,
             apiKey = KeyVault.decrypt(this[API_KEY].orEmpty()),
-            speakReplies = this[SPEAK] ?: true,
+            talkBack = this[TALK_BACK] ?: false,
             sendScreenshots = this[SCREENSHOTS] ?: true,
             confirmSeconds = this[CONFIRM] ?: 3,
             maxSteps = this[MAX_STEPS] ?: 30,
@@ -109,7 +112,7 @@ class SettingsStore(private val context: Context) {
         val BASE_URL = stringPreferencesKey("base_url")
         val MODEL = stringPreferencesKey("model")
         val API_KEY = stringPreferencesKey("api_key_encrypted")
-        val SPEAK = booleanPreferencesKey("speak_replies")
+        val TALK_BACK = booleanPreferencesKey("talk_back")
         val SCREENSHOTS = booleanPreferencesKey("send_screenshots")
         val CONFIRM = intPreferencesKey("confirm_seconds")
         val MAX_STEPS = intPreferencesKey("max_steps")

@@ -44,7 +44,7 @@ class GeminiLiveSmokeTest {
             url = GEMINI_URL,
             apiKey = key,
             model = model,
-            instructions = LivePrompt.INSTRUCTIONS,
+            instructions = LivePrompt.instructions(talkBack = System.getenv("TALK_BACK") == "1"),
             tools = LiveTools.all,
             inputRate = 16_000,
         )

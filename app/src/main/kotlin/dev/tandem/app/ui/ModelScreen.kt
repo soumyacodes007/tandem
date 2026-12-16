@@ -231,7 +231,11 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
 
         HorizontalDivider()
         Text("Behaviour", style = MaterialTheme.typography.titleMedium)
-        Toggle("Speak replies", "Read answers and messages aloud.", draft.speakReplies) { draft = draft.copy(speakReplies = it) }
+        Toggle(
+            "Talk back",
+            "Off: Tandem just does the task quietly and shows short captions. On: it reads answers aloud and, in conversation mode, talks with you.",
+            draft.talkBack,
+        ) { draft = draft.copy(talkBack = it) }
         Toggle(
             "Send screenshots",
             "More accurate. Off sends only the on-screen text, which is cheaper and more private.",

@@ -27,6 +27,8 @@ class LiveSession(
     private val overlay: OverlayState,
     private val scope: CoroutineScope,
     private val log: ActivityLog,
+    /** Play the model's voice; off means it works silently and only captions show. */
+    private val talkBack: Boolean,
     /** Called once when the session ends, with the reason if it failed. */
     private val ended: (problem: String?) -> Unit,
 ) : RealtimeListener {
@@ -73,7 +75,9 @@ class LiveSession(
         log.add(Entry.Kind.NOTE, "Conversation started with ${config.model}")
     }
 
-    override fun onAudio(pcm: ByteArray) = audio.play(pcm)
+    override fun onAudio(pcm: ByteArray) {
+        if (talkBack) audio.play(pcm)
+    }
 
     override fun onText(delta: String) = onMain {
         spoken.append(delta)
