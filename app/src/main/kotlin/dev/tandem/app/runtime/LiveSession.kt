@@ -5,8 +5,8 @@ import dev.tandem.agent.LivePrompt
 import dev.tandem.agent.Status
 import dev.tandem.app.overlay.OverlayState
 import dev.tandem.app.voice.LiveAudio
+import dev.tandem.llm.LiveChannel
 import dev.tandem.llm.LiveTools
-import dev.tandem.llm.RealtimeClient
 import dev.tandem.llm.RealtimeConfig
 import dev.tandem.llm.RealtimeListener
 import dev.tandem.llm.ToolCall
@@ -30,8 +30,8 @@ class LiveSession(
     private val ended: (problem: String?) -> Unit,
 ) : RealtimeListener {
 
-    private val audio = LiveAudio(onChunk = { client.sendAudio(it) }, onLevel = { overlay.level.value = it })
-    private val client = RealtimeClient(config, this)
+    private val audio = LiveAudio(config.inputRate, onChunk = { client.sendAudio(it) }, onLevel = { overlay.level.value = it })
+    private val client: LiveChannel = LiveChannel.open(config, this)
     private var tools: Job? = null
     private var ready = false
     private var finished = false
@@ -70,6 +70,11 @@ class LiveSession(
 
     override fun onText(delta: String) = onMain {
         overlay.message.value = ((overlay.message.value ?: "") + delta).takeLast(300)
+    }
+
+    override fun onHeard(text: String) = onMain {
+        overlay.status.value = Status.Listening(text.trim())
+        log.add(Entry.Kind.YOU, text.trim())
     }
 
     override fun onSpeechStarted() = onMain {

@@ -29,6 +29,8 @@ data class AppSettings(
     val liveUrl: String = DEFAULT_LIVE_URL,
     val liveModel: String = DEFAULT_LIVE_MODEL,
     val liveVoice: String = "",
+    /** Key for the voice service when it differs from the main one (e.g. a Google key). */
+    val liveApiKey: String = "",
 ) {
     val hasKey get() = apiKey.isNotBlank() || !provider.needsKey
     val ready get() = hasKey && model.isNotBlank() && baseUrl.startsWith("http")
@@ -41,7 +43,7 @@ data class AppSettings(
 
     fun realtime(instructions: String, tools: List<dev.tandem.llm.ToolDef>, inputRate: Int) = dev.tandem.llm.RealtimeConfig(
         url = liveUrl.trim(),
-        apiKey = apiKey.trim().ifEmpty { null },
+        apiKey = liveApiKey.trim().ifEmpty { apiKey.trim() }.ifEmpty { null },
         model = liveModel.trim(),
         instructions = instructions,
         tools = tools,
@@ -79,6 +81,7 @@ class SettingsStore(private val context: Context) {
             prefs[LIVE_URL] = next.liveUrl
             prefs[LIVE_MODEL] = next.liveModel
             prefs[LIVE_VOICE] = next.liveVoice
+            prefs[LIVE_KEY] = KeyVault.encrypt(next.liveApiKey)
         }
     }
 
@@ -97,6 +100,7 @@ class SettingsStore(private val context: Context) {
             liveUrl = this[LIVE_URL] ?: DEFAULT_LIVE_URL,
             liveModel = this[LIVE_MODEL] ?: DEFAULT_LIVE_MODEL,
             liveVoice = this[LIVE_VOICE] ?: "",
+            liveApiKey = KeyVault.decrypt(this[LIVE_KEY].orEmpty()),
         )
     }
 
@@ -113,6 +117,7 @@ class SettingsStore(private val context: Context) {
         val LIVE_URL = stringPreferencesKey("live_url")
         val LIVE_MODEL = stringPreferencesKey("live_model")
         val LIVE_VOICE = stringPreferencesKey("live_voice")
+        val LIVE_KEY = stringPreferencesKey("live_api_key_encrypted")
     }
 }
 
@@ -124,8 +129,20 @@ fun isLocalAddress(url: String): Boolean {
     return parts.size == 4 && parts[0] == "172" && (parts[1].toIntOrNull() ?: 0) in 16..31
 }
 
-const val DEFAULT_LIVE_URL = "wss://openrouter.ai/api/alpha/realtime"
-const val DEFAULT_LIVE_MODEL = "google/gemini-3.8-live"
+const val GEMINI_LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+const val OPENROUTER_LIVE_URL = "wss://openrouter.ai/api/alpha/realtime"
+const val OPENAI_LIVE_URL = "wss://api.openai.com/v1/realtime"
+
+/** Google's own Live API is the default: it needs only an AI Studio key and has the fastest model. */
+const val DEFAULT_LIVE_URL = GEMINI_LIVE_URL
+const val DEFAULT_LIVE_MODEL = "gemini-4-live"
+
+/** One-tap setups for conversation mode: title, address, voice model. */
+val LIVE_PRESETS = listOf(
+    Triple("Gemini (Google key)", GEMINI_LIVE_URL, "gemini-4-live"),
+    Triple("OpenRouter", OPENROUTER_LIVE_URL, "google/gemini-3.8-live"),
+    Triple("OpenAI", OPENAI_LIVE_URL, "gpt-realtime-2.1"),
+)
 
 /** Realtime voice models (Gemini Live, GPT-Realtime…) that need the realtime API, not chat completions. */
 fun looksRealtime(model: String): Boolean {

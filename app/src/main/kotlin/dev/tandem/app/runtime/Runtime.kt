@@ -139,7 +139,7 @@ class Runtime(private val app: Application) : OverlayActions {
         val surface = OverlaySurface(overlay) { }
         val driver = dev.tandem.agent.LiveDriver(phone, surface, AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds))
         val session = LiveSession(
-            config = current.realtime(dev.tandem.agent.LivePrompt.INSTRUCTIONS, dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.app.voice.LiveAudio.supportedInputRate()),
+            config = current.realtime(dev.tandem.agent.LivePrompt.INSTRUCTIONS, dev.tandem.llm.LiveTools.all, inputRate = dev.tandem.llm.LiveChannel.inputRate(current.liveUrl, dev.tandem.app.voice.LiveAudio.supportedInputRate())),
             driver = driver,
             overlay = overlay,
             scope = scope,

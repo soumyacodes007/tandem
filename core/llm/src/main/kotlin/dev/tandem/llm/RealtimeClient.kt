@@ -60,6 +60,9 @@ interface RealtimeListener {
     /** Text the model says (transcripts or text output), as it streams. */
     fun onText(delta: String) {}
 
+    /** What the user said, when the service transcribes it. */
+    fun onHeard(text: String) {}
+
     /** The user started talking: stop playing the model's audio. */
     fun onSpeechStarted() {}
     fun onResponseStarted() {}
@@ -83,7 +86,7 @@ class RealtimeClient(
     private val config: RealtimeConfig,
     private val listener: RealtimeListener,
     private val client: OkHttpClient = defaultClient,
-) {
+) : LiveChannel {
     private var socket: WebSocket? = null
     private val pending = LinkedHashMap<String, MutableList<ToolCall>>()
     private val cancelled = HashSet<String>()
@@ -92,7 +95,7 @@ class RealtimeClient(
     var open = false
         private set
 
-    fun connect() {
+    override fun connect() {
         val request = Request.Builder().url(config.connectUrl()).apply {
             config.apiKey?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
             for ((k, v) in config.headers) header(k, v)
@@ -100,7 +103,7 @@ class RealtimeClient(
         socket = client.newWebSocket(request, Events())
     }
 
-    fun sendAudio(pcm: ByteArray) {
+    override fun sendAudio(pcm: ByteArray) {
         send(buildJsonObject {
             put("type", "input_audio_buffer.append")
             put("audio", Base64.getEncoder().encodeToString(pcm))
@@ -108,7 +111,7 @@ class RealtimeClient(
     }
 
     /** A typed message from the user, answered at once. */
-    fun sendText(text: String) {
+    override fun sendText(text: String) {
         send(userMessage(text, null))
         send(buildJsonObject { put("type", "response.create") })
     }
@@ -117,7 +120,7 @@ class RealtimeClient(
      * Returns tool results. Screenshots go first, as user messages, because function outputs can
      * only carry text; then the outputs, which resume the model.
      */
-    fun sendToolResults(results: List<Pair<ToolCall, ToolOutput>>) {
+    override fun sendToolResults(results: List<Pair<ToolCall, ToolOutput>>) {
         for ((call, output) in results) {
             output.image?.let { send(userMessage("[screen after ${call.name}]", it)) }
         }
@@ -137,7 +140,7 @@ class RealtimeClient(
         if (!config.resumesAfterTools) send(buildJsonObject { put("type", "response.create") })
     }
 
-    fun close() {
+    override fun close() {
         open = false
         socket?.close(1000, "bye")
         socket = null

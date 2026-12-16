@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,6 +42,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.tandem.app.runtime.Runtime
 import dev.tandem.app.settings.AppSettings
+import dev.tandem.app.settings.LIVE_PRESETS
 import dev.tandem.llm.ChatCompletionsModel
 import dev.tandem.llm.Provider
 import kotlinx.coroutines.launch
@@ -158,15 +160,27 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
         Text("Conversation mode", style = MaterialTheme.typography.titleMedium)
         Toggle(
             "Talk with a realtime voice model",
-            "Listen opens a live spoken conversation (Gemini Live, GPT-Realtime). It sees the screen and answers out loud. Uses the API key above.",
+            "Listen opens a live spoken conversation (Gemini Live, GPT-Realtime). It sees the screen and answers out loud.",
             draft.liveEnabled,
         ) { draft = draft.copy(liveEnabled = it) }
         if (draft.liveEnabled) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((title, url, model) in LIVE_PRESETS) {
+                    FilterChip(
+                        selected = draft.liveUrl == url,
+                        onClick = {
+                            draft = draft.copy(liveUrl = url, liveModel = model, liveVoice = "")
+                            liveCheck = null
+                        },
+                        label = { Text(title) },
+                    )
+                }
+            }
             OutlinedTextField(
                 value = draft.liveModel,
                 onValueChange = { draft = draft.copy(liveModel = it.trim()) },
                 label = { Text("Voice model") },
-                supportingText = { Text("e.g. google/gemini-3.8-live or openai/gpt-realtime-2.1") },
+                supportingText = { Text("Gemini: gemini-4-live (fastest) or gemini-3.8-live. OpenRouter: google/gemini-3.8-live. OpenAI: gpt-realtime-2.1") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -174,7 +188,7 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
                 value = draft.liveUrl,
                 onValueChange = { draft = draft.copy(liveUrl = it.trim()) },
                 label = { Text("Realtime address") },
-                supportingText = { Text("OpenRouter: wss://openrouter.ai/api/alpha/realtime (alpha, may need access). OpenAI: wss://api.openai.com/v1/realtime") },
+                supportingText = { Text("Pick a preset above. OpenRouter's realtime API is in alpha and may need access enabled.") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
@@ -183,7 +197,26 @@ fun ModelScreen(runtime: Runtime, done: () -> Unit, modifier: Modifier = Modifie
                 value = draft.liveVoice,
                 onValueChange = { draft = draft.copy(liveVoice = it.trim()) },
                 label = { Text("Voice (optional)") },
+                supportingText = { Text("Gemini: e.g. Puck, Kore, Charon. Leave empty for the default.") },
                 singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = draft.liveApiKey,
+                onValueChange = { draft = draft.copy(liveApiKey = it.trim()) },
+                label = { Text("Voice API key (optional)") },
+                supportingText = {
+                    Text(
+                        if (dev.tandem.llm.LiveChannel.isGemini(draft.liveUrl)) {
+                            "Your Google AI Studio key (starts with AIza). Empty uses the key above."
+                        } else {
+                            "Empty uses the key above."
+                        },
+                    )
+                },
+                singleLine = true,
+                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(
@@ -234,8 +267,8 @@ private fun Toggle(title: String, detail: String, checked: Boolean, onChange: (B
 /** Opens a realtime session, waits for it to be configured, and closes it again. */
 private suspend fun checkRealtime(settings: AppSettings): String {
     val result = kotlinx.coroutines.CompletableDeferred<String>()
-    val client = dev.tandem.llm.RealtimeClient(
-        settings.realtime("Connection check. Say nothing.", emptyList(), inputRate = 24_000),
+    val client = dev.tandem.llm.LiveChannel.open(
+        settings.realtime("Connection check. Say nothing.", emptyList(), inputRate = dev.tandem.llm.LiveChannel.inputRate(settings.liveUrl, 24_000)),
         object : dev.tandem.llm.RealtimeListener {
             override fun onReady() { result.complete("Works. The voice model is ready.") }
             override fun onError(message: String, fatal: Boolean) { result.complete("Problem: $message") }

@@ -17,6 +17,8 @@ import kotlin.math.sqrt
  * itself through the speaker.
  */
 class LiveAudio(
+    /** Microphone rate the model expects (Gemini Live: 16 kHz; OpenAI Realtime: 24 kHz). */
+    private val requestedRate: Int,
     private val onChunk: (ByteArray) -> Unit,
     private val onLevel: (Float) -> Unit,
 ) {
@@ -31,16 +33,11 @@ class LiveAudio(
     @Volatile
     private var running = false
 
-    /** Microphone rate actually in use (24 kHz, or 16 kHz on phones that refuse it). */
-    var inputRate = RATE
-        private set
-
     @SuppressLint("MissingPermission") // checked by the caller before starting
     fun start(): Boolean {
         if (running) return true
-        val record = openRecorder(supportedInputRate()) ?: return false
+        val record = openRecorder(requestedRate) ?: return false
         recorder = record
-        inputRate = record.sampleRate
         if (AcousticEchoCanceler.isAvailable()) echo = AcousticEchoCanceler.create(record.audioSessionId)?.apply { enabled = true }
         if (NoiseSuppressor.isAvailable()) noise = NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
 
