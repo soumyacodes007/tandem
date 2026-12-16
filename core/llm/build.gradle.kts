@@ -1,5 +1,5 @@
 // Streaming client for OpenAI-compatible chat completions (OpenRouter, OpenAI, Gemini,
-// Ollama, LM Studio, …) and the system prompt.
+// Ollama, LM Studio, …), turning a request into a stream of reply text.
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
