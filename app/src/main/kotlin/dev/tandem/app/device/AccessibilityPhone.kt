@@ -20,11 +20,14 @@ import kotlinx.coroutines.withContext
  * The agent's [Phone], backed by the accessibility service: the tree for reading and typing,
  * gestures for touching, global actions for system keys.
  *
- * [hideOverlays] is called around screenshots so Tandem's own overlay never reaches the model.
+ * Tandem's overlay is hidden for screenshots, so it never reaches the model, and made untouchable
+ * during gestures, so a tap meant for an app never lands on it. [allowImages] is the user's
+ * screenshot setting.
  */
 class AccessibilityPhone(
     private val service: AccessibilityService,
-    private val hideOverlays: suspend (hidden: Boolean) -> Unit = {},
+    private val overlay: OverlayControl = OverlayControl.None,
+    private val allowImages: () -> Boolean = { true },
 ) : Phone {
 
     private val reader = ScreenReader(service)
@@ -34,30 +37,29 @@ class AccessibilityPhone(
 
     override suspend fun observe(withImage: Boolean): Screen = withContext(Dispatchers.Default) {
         val screen = reader.read()
-        if (!withImage) return@withContext screen
-        hideOverlays(true)
-        val image = try {
+        if (!withImage || !allowImages()) return@withContext screen
+        val image = overlay.without(hide = true) {
             delay(OVERLAY_HIDE_MS)
             screenshots.capture()
-        } finally {
-            hideOverlays(false)
         }
         Screen(screen.width, screen.height, screen.elements, screen.app, image, screen.keyboardVisible)
     }
 
     override suspend fun tap(at: Px, element: Element?): Boolean {
-        if (gestures.tap(at)) return true
+        if (overlay.without(hide = false) { gestures.tap(at) }) return true
         // Some surfaces drop injected touches; clicking the node directly still works there.
         return element?.let { node(it) }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
     }
 
-    override suspend fun doubleTap(at: Px): Boolean = gestures.doubleTap(at)
+    override suspend fun doubleTap(at: Px): Boolean = overlay.without(hide = false) { gestures.doubleTap(at) }
 
-    override suspend fun longPress(at: Px, ms: Int): Boolean = gestures.longPress(at, ms)
+    override suspend fun longPress(at: Px, ms: Int): Boolean = overlay.without(hide = false) { gestures.longPress(at, ms) }
 
-    override suspend fun swipe(from: Px, to: Px, ms: Int): Boolean = gestures.swipe(from, to, ms)
+    override suspend fun swipe(from: Px, to: Px, ms: Int): Boolean = overlay.without(hide = false) { gestures.swipe(from, to, ms) }
 
-    override suspend fun scroll(direction: Direction, element: Element?): Boolean {
+    override suspend fun scroll(direction: Direction, element: Element?): Boolean = withContext(Dispatchers.Default) { scrollNow(direction, element) }
+
+    private suspend fun scrollNow(direction: Direction, element: Element?): Boolean {
         val target = element?.let { node(it) }?.let(::scrollableSelfOrAncestor) ?: largestScrollable()
         if (target != null) {
             val directional = when (direction) {
@@ -82,10 +84,12 @@ class AccessibilityPhone(
             Direction.RIGHT -> Px(cx + dx, cy) to Px(cx - dx, cy)
             Direction.LEFT -> Px(cx - dx, cy) to Px(cx + dx, cy)
         }
-        return gestures.swipe(from, to, 300)
+        return overlay.without(hide = false) { gestures.swipe(from, to, 300) }
     }
 
-    override suspend fun type(text: String, element: Element?): TypeResult {
+    override suspend fun type(text: String, element: Element?): TypeResult = withContext(Dispatchers.Default) { typeNow(text, element) }
+
+    private suspend fun typeNow(text: String, element: Element?): TypeResult {
         val field = element?.let { node(it) } ?: focusedInput() ?: return TypeResult.NoField
         if (field.isPassword) return TypeResult.Password
         if (!field.isEditable) {
@@ -111,7 +115,9 @@ class AccessibilityPhone(
         return TypeResult.Typed
     }
 
-    override suspend fun press(key: Key): Boolean = when (key) {
+    override suspend fun press(key: Key): Boolean = withContext(Dispatchers.Default) { pressNow(key) }
+
+    private fun pressNow(key: Key): Boolean = when (key) {
         Key.BACK -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         Key.HOME -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
         Key.RECENTS -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)

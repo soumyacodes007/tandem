@@ -1,0 +1,184 @@
+package dev.tandem.app.runtime
+
+import android.Manifest
+import android.app.Application
+import android.content.pm.PackageManager
+import dev.tandem.agent.Agent
+import dev.tandem.agent.AgentConfig
+import dev.tandem.agent.Status
+import dev.tandem.app.device.AccessibilityPhone
+import dev.tandem.app.device.OverlayControl
+import dev.tandem.app.device.TandemService
+import dev.tandem.app.overlay.Overlay
+import dev.tandem.app.overlay.OverlayActions
+import dev.tandem.app.overlay.OverlayState
+import dev.tandem.app.overlay.OverlaySurface
+import dev.tandem.app.settings.AppSettings
+import dev.tandem.app.settings.SettingsStore
+import dev.tandem.app.voice.ListenService
+import dev.tandem.app.voice.Speaker
+import dev.tandem.app.voice.Voice
+import dev.tandem.llm.ChatCompletionsModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/**
+ * Ties the pieces together for the life of the app process: settings, the accessibility
+ * service, the overlay, voice in and out, and the agent. Main thread only.
+ */
+class Runtime(private val app: Application) : OverlayActions {
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val settingsStore = SettingsStore(app)
+    val overlay = OverlayState()
+    val log = ActivityLog()
+
+    private val _settings = MutableStateFlow(AppSettings())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    /** Problems worth showing in the app (missing permission, refused microphone, …). */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    private val speaker = Speaker(app) { speaking -> voice.pause(speaking) }
+    private val voice: Voice = Voice(
+        context = app,
+        onText = ::heard,
+        onLevel = { overlay.level.value = it },
+        onProblem = { problem ->
+            _notice.value = problem
+            stopListening()
+        },
+    )
+
+    private var windows: Overlay? = null
+    private var agent: Agent? = null
+    private var agentService: TandemService? = null
+    private var agentSettings: AppSettings? = null
+
+    init {
+        scope.launch { settingsStore.flow.collect { _settings.value = it } }
+        scope.launch { TandemService.running.collect(::serviceChanged) }
+        // Finished, stopped and failed messages fade after a while.
+        scope.launch {
+            overlay.status.collectLatest { status ->
+                if (status is Status.Finished || status is Status.Stopped || status is Status.Failed) {
+                    delay(if (status is Status.Failed) 12_000 else 7_000)
+                    overlay.status.value = Status.Idle
+                    overlay.message.value = null
+                }
+            }
+        }
+    }
+
+    val serviceOn: Boolean get() = TandemService.running.value != null
+
+    /** Runs a typed request. Returns a problem to show, or null when it started. */
+    fun submit(text: String): String? {
+        val a = agent() ?: return SERVICE_OFF
+        overlay.message.value = null
+        a.submit(text)
+        return null
+    }
+
+    override fun stop() {
+        agent?.stop("Stopped")
+        speaker.silence()
+    }
+
+    override fun dismiss() {
+        overlay.status.value = Status.Idle
+        overlay.message.value = null
+    }
+
+    override fun toggleListening() {
+        if (overlay.listening.value) stopListening() else startListening()
+    }
+
+    /** Starts the microphone. Returns a problem to show, or null when listening. */
+    fun startListening(): String? {
+        val problem = when {
+            app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> "Allow the microphone in Tandem first"
+            !voice.available -> "This phone has no speech recognizer"
+            !serviceOn -> SERVICE_OFF
+            !ListenService.start(app) -> "Open Tandem to start listening (Android needs the app in front for that)"
+            else -> null
+        }
+        if (problem != null) {
+            _notice.value = problem
+            return problem
+        }
+        overlay.listening.value = true
+        voice.start()
+        return null
+    }
+
+    fun stopListening() {
+        voice.stop()
+        overlay.listening.value = false
+        overlay.heard.value = ""
+        ListenService.stop(app)
+    }
+
+    /** The foreground service could not take the microphone. */
+    fun onListenServiceRefused() {
+        _notice.value = "Android did not allow the microphone in the background. Start listening from the Tandem app."
+        voice.stop()
+        overlay.listening.value = false
+    }
+
+    fun clearNotice() {
+        _notice.value = null
+    }
+
+    fun update(change: (AppSettings) -> AppSettings) {
+        scope.launch { settingsStore.update(change) }
+    }
+
+    private fun heard(text: String, final: Boolean) {
+        overlay.heard.value = if (final) "" else text
+        agent()?.hear(text, final)
+    }
+
+    private fun serviceChanged(service: TandemService?) {
+        windows?.destroy()
+        windows = null
+        agent?.stop("Accessibility access changed")
+        agent = null
+        if (service == null) {
+            stopListening()
+            return
+        }
+        windows = Overlay(service, overlay, this).also { it.show() }
+        service.onAccessibilityButton = ::toggleListening
+    }
+
+    /** The agent for the current service and settings, rebuilt when either changed (between tasks). */
+    private fun agent(): Agent? {
+        val service = TandemService.running.value ?: return null
+        val current = _settings.value
+        val existing = agent
+        if (existing != null && agentService === service && (agentSettings == current || existing.running.value)) return existing
+        val phone = AccessibilityPhone(service, windows ?: OverlayControl.None) { _settings.value.sendScreenshots }
+        val model = if (current.ready) ChatCompletionsModel(current.endpoint()) else MissingKeyModel(MISSING_MODEL)
+        val surface = OverlaySurface(overlay) { if (_settings.value.speakReplies) speaker.say(it) }
+        val config = AgentConfig(maxSteps = current.maxSteps, confirmSeconds = current.confirmSeconds)
+        return Agent(phone, model, surface, scope, config, log::record).also {
+            agent = it
+            agentService = service
+            agentSettings = current
+        }
+    }
+
+    companion object {
+        const val SERVICE_OFF = "Turn on Tandem in Settings → Accessibility first"
+        const val MISSING_MODEL = "Add your API key and model in Tandem → Model (short commands like “open Chrome” work without one)"
+    }
+}

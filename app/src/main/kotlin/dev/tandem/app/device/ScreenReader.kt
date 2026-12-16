@@ -74,7 +74,7 @@ class ScreenReader(private val service: AccessibilityService) {
                 clickable = node.isClickable || node.isLongClickable,
                 editable = node.isEditable,
                 scrollable = node.isScrollable,
-                checked = if (node.isCheckable) node.isChecked else null,
+                checked = if (node.isCheckable) isOn(node) else null,
                 focused = node.isFocused,
                 password = node.isPassword,
             )
@@ -91,6 +91,10 @@ class ScreenReader(private val service: AccessibilityService) {
             collect(child, screen, out, found, named, depth + 1)
         }
     }
+
+    /** `isChecked` is deprecated on Android 16 in favour of a tri-state, but still right for on/off. */
+    @Suppress("DEPRECATION")
+    private fun isOn(node: AccessibilityNodeInfo): Boolean = node.isChecked
 
     private fun ownText(node: AccessibilityNodeInfo): String {
         val parts = listOfNotNull(node.contentDescription, node.text, node.hintText.takeIf { node.text.isNullOrEmpty() })

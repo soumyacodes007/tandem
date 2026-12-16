@@ -1,6 +1,8 @@
 package dev.tandem.app.device
 
+import android.accessibilityservice.AccessibilityButtonController
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,8 +14,16 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class TandemService : AccessibilityService() {
 
+    /** What the accessibility button (or shortcut) does; set by the runtime. */
+    var onAccessibilityButton: () -> Unit = {}
+
+    private val buttonCallback = object : AccessibilityButtonController.AccessibilityButtonCallback() {
+        override fun onClicked(controller: AccessibilityButtonController) = onAccessibilityButton()
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        accessibilityButtonController.registerAccessibilityButtonCallback(buttonCallback)
         current.value = this
     }
 
@@ -21,14 +31,19 @@ class TandemService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    override fun onUnbind(intent: android.content.Intent?): Boolean {
-        if (current.value === this) current.value = null
+    override fun onUnbind(intent: Intent?): Boolean {
+        release()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (current.value === this) current.value = null
+        release()
         super.onDestroy()
+    }
+
+    private fun release() {
+        runCatching { accessibilityButtonController.unregisterAccessibilityButtonCallback(buttonCallback) }
+        if (current.value === this) current.value = null
     }
 
     companion object {
